@@ -122,9 +122,51 @@ export type OpenAPIDocument = {
     };
 };
 
+export type PublicCatalogParameter = {
+    name: string;
+    label?: string;
+    type?: string;
+    binding?: string;
+    default?: unknown;
+    enabled?: boolean;
+    values?: Array<string | number>;
+    min?: number;
+    max?: number;
+    step?: number;
+    pricing?: boolean;
+};
+
+export type PublicCatalogModel = {
+    id: string;
+    modelKey: string;
+    displayName?: string;
+    description?: string;
+    capability?: string;
+    protocol?: string;
+    tags?: string[];
+    capabilityConfig?: Record<string, {
+        maxOutputs?: number;
+        parameters?: PublicCatalogParameter[];
+    }>;
+};
+
+export type PublicCatalogChannel = {
+    id: string;
+    name?: string;
+    displayName?: string;
+    models?: PublicCatalogModel[];
+};
+
+export type PublicModelCatalogResponse = {
+    source?: string;
+    channels?: PublicCatalogChannel[];
+    models?: PublicCatalogModel[];
+};
+
 export const userAPIKeysQueryKey = ["user-api-keys"] as const;
 export const apiKeyEndpointsQueryKey = ["api-key-endpoints"] as const;
 export const openAPIDocumentQueryKey = ["openapi-document"] as const;
+export const publicModelCatalogQueryKey = ["public-model-catalog"] as const;
 
 export function listUserAPIKeys(signal?: AbortSignal) {
     return http.get<UserAPIKeyListResponse>("/user/api-keys", { signal });
@@ -140,6 +182,10 @@ export function deleteUserAPIKey(id: string) {
 
 export function getAPIKeyEndpoints(signal?: AbortSignal) {
     return http.get<APIKeyEndpointsResponse>("/api-keys/endpoints", { session: "public", signal });
+}
+
+export function getPublicModelCatalog(signal?: AbortSignal) {
+    return http.get<PublicModelCatalogResponse>("/model-catalog", { session: "public", signal });
 }
 
 export async function getOpenAPIDocument(signal?: AbortSignal): Promise<OpenAPIDocument> {

@@ -2,79 +2,259 @@ import { useQuery } from "@tanstack/react-query";
 import { App, Button, Input, Select, Tag } from "antd";
 import copy from "copy-to-clipboard";
 import {
+    AlertCircle,
     ArrowLeft,
-    BookOpen,
+    BookOpenText,
+    Braces,
     Check,
+    ChevronRight,
     Copy,
     Download,
+    ExternalLink,
+    FileCode2,
+    FlaskConical,
+    Image as ImageIcon,
     KeyRound,
-    Lock,
+    Layers3,
+    MessageSquare,
     Play,
-    Search,
-    ShieldCheck,
-    Sparkles,
+    RefreshCw,
+    Rocket,
+    Shield,
     Terminal,
+    Upload,
+    Video,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import {
-    API_KEY_CATEGORY_LABELS,
-    buildQuickStartWorkflowSnippet,
-    buildResolvedURL,
-    generateCodeSnippet,
-    parseOpenAPIEndpoints,
-    type AuthHeaderStyle,
-    type ParsedEndpoint,
-    type SnippetLanguage,
-} from "@/lib/api-docs";
+    buildStudioTutorials,
+    buildTutorialMarkdown,
+    buildTutorialModelEntries,
+    selectTutorialSteps,
+    TUTORIAL_BADGE_LABELS,
+    TUTORIAL_CATEGORY_META,
+    TUTORIAL_MODE_LABELS,
+    TUTORIAL_TROUBLESHOOTING_ITEMS,
+    type TutorialAuthMode,
+    type TutorialCategory,
+    type TutorialCodeBlock,
+    type TutorialCodeLang,
+    type TutorialHint,
+    type TutorialItem,
+    type TutorialParameter,
+    type TutorialTestCase,
+} from "@/lib/api-tutorials";
 import {
     apiKeyEndpointsQueryKey,
     getAPIKeyEndpoints,
     getOpenAPIDocument,
+    getPublicModelCatalog,
     openAPIDocumentQueryKey,
+    publicModelCatalogQueryKey,
 } from "@/services/api/api-keys";
+import { useAppearanceStore } from "@/stores/use-appearance-store";
 
-type ScopeFilter = "api-key" | "all";
+import "./api-docs-reader.css";
+import { OpenAPIExplorer } from "./openapi-explorer";
 
-type TryItResponse = {
+type PageViewMode = "tutorials" | "openapi";
+type ReaderSection = "reference" | "test" | "help";
+
+type PlaygroundResult = {
     status: number;
     statusText: string;
     durationMs: number;
     contentType: string;
-    bodyText: string;
-    isError?: boolean;
+    body: string;
+    taskId?: string;
+    taskStatus?: string;
+    resourceId?: string;
 };
 
-const METHOD_BADGE_CLASSES: Record<string, string> = {
-    GET: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-    POST: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30",
-    PUT: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-    PATCH: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30",
-    DELETE: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
-    HEAD: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-500/30",
-};
+const CATEGORY_ORDER: TutorialCategory[] = ["image", "video", "text", "workspace"];
 
-const QUICKSTART_VIEW_ID = "__quickstart__";
+function CategoryIcon({ category, size = 17 }: { category: TutorialCategory; size?: number }) {
+    if (category === "text") return <MessageSquare size={size} aria-hidden />;
+    if (category === "image") return <ImageIcon size={size} aria-hidden />;
+    if (category === "video") return <Video size={size} aria-hidden />;
+    return <Layers3 size={size} aria-hidden />;
+}
+
+function extractTaskAndResource(parsed: unknown): { taskId?: string; taskStatus?: string; resourceId?: string } {
+    if (!parsed || typeof parsed !== "object") return {};
+    const envelope = parsed as Record<string, unknown>;
+    const data = (envelope.data && typeof envelope.data === "object"
+        ? envelope.data
+        : envelope) as Record<string, unknown>;
+    const taskId = typeof data.id === "string" && data.id.trim() ? data.id.trim() : undefined;
+    const taskStatus = typeof data.status === "string" ? data.status : undefined;
+    let resourceId: string | undefined;
+    if (Array.isArray(data.results) && data.results.length > 0) {
+        const first = data.results[0] as Record<string, unknown> | undefined;
+        if (first && typeof first.resourceId === "string" && first.resourceId) {
+            resourceId = first.resourceId;
+        }
+    }
+    return { taskId, taskStatus, resourceId };
+}
+
+function TutorialParameterTable({ parameters }: { parameters?: TutorialParameter[] }) {
+    if (!parameters?.length) return null;
+    return (
+        <div className="yc-docs-params-card">
+            <div className="yc-docs-params-head">
+                <strong>参数说明</strong>
+                <span className="text-[11px] font-normal text-[var(--docs-muted)]">{parameters.length} 项</span>
+            </div>
+            <div className="yc-docs-params-scroll">
+                <table className="yc-docs-params-table">
+                    <thead>
+                        <tr>
+                            <th>参数</th>
+                            <th>位置</th>
+                            <th>类型</th>
+                            <th>必填</th>
+                            <th>默认值</th>
+                            <th>范围</th>
+                            <th>说明</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {parameters.map((param, idx) => (
+                            <tr key={`${param.name}-${idx}`}>
+                                <td><code>{param.name}</code></td>
+                                <td>{param.location}</td>
+                                <td>{param.type}</td>
+                                <td>
+                                    <span className={`yc-docs-req-pill ${param.required ? "is-required" : "is-optional"}`}>
+                                        {param.required ? "必填" : "可选"}
+                                    </span>
+                                </td>
+                                <td>{param.defaultValue || "-"}</td>
+                                <td>{param.range || "-"}</td>
+                                <td>{param.description}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+function TutorialHintList({ hints }: { hints?: TutorialHint[] }) {
+    if (!hints?.length) return null;
+    return (
+        <div className="yc-docs-hints">
+            {hints.map((hint, idx) => (
+                <div key={`${hint.kind}-${idx}`} className={`yc-docs-hint ${hint.kind}`}>
+                    <span className="yc-docs-hint-ico">
+                        {hint.kind === "success" ? <Check size={13} /> : <Shield size={13} />}
+                    </span>
+                    <div>
+                        <strong>{hint.label}</strong>
+                        <span>{hint.text}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function TutorialCodeCard({
+    block,
+    codeLang,
+    onCodeLangChange,
+    copied,
+    onCopy,
+}: {
+    block: TutorialCodeBlock;
+    codeLang: TutorialCodeLang;
+    onCodeLangChange: (lang: TutorialCodeLang) => void;
+    copied: boolean;
+    onCopy: (text: string) => void;
+}) {
+    const hasVariants = Boolean(block.variants && Object.keys(block.variants).length > 1);
+    const activeCode = (hasVariants ? block.variants?.[codeLang] : undefined) ?? block.code;
+
+    return (
+        <div className="yc-docs-code-block">
+            <div className="yc-docs-code-head">
+                <span className="inline-flex items-center gap-2">
+                    <Terminal size={13} />
+                    <span>{block.label}</span>
+                    {block.tag ? (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                            {block.tag}
+                        </span>
+                    ) : null}
+                </span>
+                <div className="flex items-center gap-2">
+                    {hasVariants ? (
+                        <div className="yc-docs-code-langs">
+                            {(["curl", "python", "javascript"] as TutorialCodeLang[]).map((lang) =>
+                                block.variants?.[lang] ? (
+                                    <button
+                                        key={lang}
+                                        type="button"
+                                        className={codeLang === lang ? "is-active" : ""}
+                                        onClick={() => onCodeLangChange(lang)}
+                                    >
+                                        {lang === "curl" ? "cURL" : lang === "python" ? "Python" : "JavaScript"}
+                                    </button>
+                                ) : null,
+                            )}
+                        </div>
+                    ) : null}
+                    <button
+                        type="button"
+                        className="yc-docs-code-copy"
+                        onClick={() => onCopy(activeCode)}
+                    >
+                        {copied ? <Check size={13} /> : <Copy size={13} />}
+                        {copied ? "已复制" : "复制"}
+                    </button>
+                </div>
+            </div>
+            <pre className="yc-docs-code-pre">{activeCode}</pre>
+        </div>
+    );
+}
 
 export default function ApiDocsPage() {
     const { message } = App.useApp();
-    const origin = useMemo(() => (typeof window !== "undefined" ? window.location.origin : "https://your-domain.com"), []);
+    const brandName = useAppearanceStore((s) => s.appearance.brandName) || "影策";
+    const origin = useMemo(
+        () => (typeof window !== "undefined" ? window.location.origin : "https://studio.kaiyuncode.com"),
+        [],
+    );
 
-    const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("api-key");
-    const [searchText, setSearchText] = useState("");
-    const [selectedId, setSelectedId] = useState<string>(QUICKSTART_VIEW_ID);
-    const [apiKeyInput, setApiKeyInput] = useState("");
-    const [authStyle, setAuthStyle] = useState<AuthHeaderStyle>("bearer");
-    const [snippetLang, setSnippetLang] = useState<SnippetLanguage>("curl");
-    const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [viewMode, setViewMode] = useState<PageViewMode>("tutorials");
+    const [category, setCategory] = useState<TutorialCategory>("image");
+    const [selectedKey, setSelectedKey] = useState<string>("image_text_to_image");
+    const [activeEntryIndex, setActiveEntryIndex] = useState<number>(0);
+    const [activeSection, setActiveSection] = useState<ReaderSection>("reference");
+    const [codeLang, setCodeLang] = useState<TutorialCodeLang>("curl");
+    const [authMode, setAuthMode] = useState<TutorialAuthMode>("bearer");
+    const [apiKey, setApiKey] = useState<string>("");
+    const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
 
-    // Try It Out state per endpoint
-    const [pathValues, setPathValues] = useState<Record<string, string>>({});
-    const [queryValues, setQueryValues] = useState<Record<string, string>>({});
-    const [bodyText, setBodyText] = useState("");
-    const [sending, setSending] = useState(false);
-    const [tryResponse, setTryResponse] = useState<TryItResponse | null>(null);
+    // Playground 状态
+    const [selectedCaseIndex, setSelectedCaseIndex] = useState<number>(0);
+    const [sandboxPath, setSandboxPath] = useState<string>("");
+    const [sandboxBody, setSandboxBody] = useState<string>("");
+    const [uploadFile, setUploadFile] = useState<File | null>(null);
+    const [running, setRunning] = useState(false);
+    const [polling, setPolling] = useState(false);
+    const [playgroundResult, setPlaygroundResult] = useState<PlaygroundResult | null>(null);
+
+    const catalogQuery = useQuery({
+        queryKey: publicModelCatalogQueryKey,
+        queryFn: ({ signal }) => getPublicModelCatalog(signal),
+        staleTime: 60_000,
+    });
 
     const endpointsQuery = useQuery({
         queryKey: apiKeyEndpointsQueryKey,
@@ -82,614 +262,851 @@ export default function ApiDocsPage() {
         staleTime: 60_000,
     });
 
-    const openApiQuery = useQuery({
+    const openAPIQuery = useQuery({
         queryKey: openAPIDocumentQueryKey,
         queryFn: ({ signal }) => getOpenAPIDocument(signal),
-        staleTime: 5 * 60_000,
+        staleTime: 60_000,
+        enabled: viewMode === "openapi",
     });
 
-    const allEndpoints = useMemo(() => {
-        if (!openApiQuery.data) return [];
-        return parseOpenAPIEndpoints(openApiQuery.data, endpointsQuery.data?.endpoints ?? []);
-    }, [openApiQuery.data, endpointsQuery.data]);
-
-    const filteredEndpoints = useMemo(() => {
-        const keyword = searchText.trim().toLowerCase();
-        return allEndpoints.filter((item) => {
-            if (scopeFilter === "api-key" && !item.apiKeyAllowed) return false;
-            if (!keyword) return true;
-            return (
-                item.fullPath.toLowerCase().includes(keyword) ||
-                item.summary.toLowerCase().includes(keyword) ||
-                item.description.toLowerCase().includes(keyword) ||
-                item.tag.toLowerCase().includes(keyword) ||
-                item.method.toLowerCase().includes(keyword)
-            );
-        });
-    }, [allEndpoints, scopeFilter, searchText]);
-
-    const groupedEndpoints = useMemo(() => {
-        const groups = new Map<string, ParsedEndpoint[]>();
-        for (const ep of filteredEndpoints) {
-            const key = scopeFilter === "api-key" ? ep.apiKeyCategory || ep.tag : ep.tag;
-            const list = groups.get(key) ?? [];
-            list.push(ep);
-            groups.set(key, list);
-        }
-        return Array.from(groups.entries()).map(([groupKey, items]) => ({
-            key: groupKey,
-            label: API_KEY_CATEGORY_LABELS[groupKey] || groupKey,
-            items,
-        }));
-    }, [filteredEndpoints, scopeFilter]);
-
-    const selectedEndpoint = useMemo(
-        () => (selectedId === QUICKSTART_VIEW_ID ? null : allEndpoints.find((ep) => ep.id === selectedId) ?? null),
-        [allEndpoints, selectedId],
+    const tutorials = useMemo(
+        () =>
+            buildStudioTutorials({
+                origin,
+                authMode,
+                catalog: catalogQuery.data,
+            }),
+        [origin, authMode, catalogQuery.data],
     );
 
-    useEffect(() => {
-        if (!selectedEndpoint) return;
-        const nextPath: Record<string, string> = {};
-        const nextQuery: Record<string, string> = {};
-        for (const p of selectedEndpoint.parameters) {
-            if (p.in === "path") nextPath[p.name] = p.example ?? "";
-            if (p.in === "query") {
-                if (selectedEndpoint.fullPath.startsWith("/api/workbench/") && p.name === "kind") {
-                    nextQuery[p.name] = p.example ?? "image";
-                } else {
-                    nextQuery[p.name] = p.example ?? "";
-                }
+    const categoryCounts = useMemo(() => {
+        const counts: Record<TutorialCategory, number> = { text: 0, image: 0, video: 0, workspace: 0 };
+        for (const item of tutorials) {
+            counts[item.category] += 1;
+        }
+        return counts;
+    }, [tutorials]);
+
+    const categoryItems = useMemo(
+        () => tutorials.filter((item) => item.category === category),
+        [tutorials, category],
+    );
+
+    const groupedCategoryItems = useMemo(
+        () => ({
+            api: categoryItems.filter((item) => item.mode === "api"),
+            client: categoryItems.filter((item) => item.mode === "client"),
+        }),
+        [categoryItems],
+    );
+
+    const activeItem: TutorialItem = useMemo(() => {
+        return categoryItems.find((item) => item.key === selectedKey) ?? categoryItems[0] ?? tutorials[0];
+    }, [categoryItems, selectedKey, tutorials]);
+
+    const modelEntries = useMemo(() => buildTutorialModelEntries(activeItem.steps), [activeItem]);
+    const hasModelPicker = modelEntries.length > 1;
+    const clampedEntryIndex = Math.max(0, Math.min(activeEntryIndex, Math.max(modelEntries.length - 1, 0)));
+
+    const visibleSteps = useMemo(
+        () => selectTutorialSteps(activeItem.steps, modelEntries, clampedEntryIndex),
+        [activeItem, modelEntries, clampedEntryIndex],
+    );
+
+    const parameterCount = useMemo(
+        () => visibleSteps.reduce((sum, { step }) => sum + (step.parameters?.length ?? 0), 0),
+        [visibleSteps],
+    );
+
+    const testCases: TutorialTestCase[] = useMemo(() => {
+        const list: TutorialTestCase[] = [];
+        for (const { step } of visibleSteps) {
+            if (step.testCases?.length) {
+                list.push(...step.testCases);
             }
         }
-        setPathValues(nextPath);
-        setQueryValues(nextQuery);
-        setBodyText(selectedEndpoint.requestBodyExample ?? "");
-        setTryResponse(null);
-    }, [selectedEndpoint]);
+        return list;
+    }, [visibleSteps]);
 
-    const resolvedURL = useMemo(() => {
-        if (!selectedEndpoint) return "";
-        return buildResolvedURL(origin, selectedEndpoint.fullPath, pathValues, queryValues);
-    }, [origin, selectedEndpoint, pathValues, queryValues]);
+    const activeTestCase: TutorialTestCase | null = testCases[selectedCaseIndex] ?? testCases[0] ?? null;
 
-    const generatedSnippet = useMemo(() => {
-        if (!selectedEndpoint) return "";
-        return generateCodeSnippet({
-            language: snippetLang,
-            method: selectedEndpoint.method,
-            url: resolvedURL,
-            authStyle,
-            apiKey: apiKeyInput,
-            publicNoAuth: selectedEndpoint.publicNoAuth,
-            contentType: selectedEndpoint.requestBodyContentType,
-            body: bodyText,
-        });
-    }, [selectedEndpoint, snippetLang, resolvedURL, authStyle, apiKeyInput, bodyText]);
+    useEffect(() => {
+        setActiveEntryIndex(0);
+        setSelectedCaseIndex(0);
+        setPlaygroundResult(null);
+        setUploadFile(null);
+        if (activeItem.mode === "client" && activeSection === "test") {
+            setActiveSection("reference");
+        }
+    }, [activeItem.key]);
 
-    const quickStartSnippet = useMemo(
-        () => buildQuickStartWorkflowSnippet(origin, apiKeyInput.trim() || `${endpointsQuery.data?.prefix || "yck_"}YOUR_API_KEY`, authStyle),
-        [origin, apiKeyInput, authStyle, endpointsQuery.data?.prefix],
-    );
+    useEffect(() => {
+        setSelectedCaseIndex(0);
+        setPlaygroundResult(null);
+    }, [clampedEntryIndex]);
 
-    const handleCopy = async (text: string, key: string, label = "内容") => {
+    useEffect(() => {
+        if (!activeTestCase) {
+            setSandboxPath("");
+            setSandboxBody("");
+            return;
+        }
+        setSandboxPath(activeTestCase.path);
+        setSandboxBody(activeTestCase.bodyText ?? "");
+    }, [activeTestCase?.id, activeTestCase?.path, activeTestCase?.bodyText]);
+
+    const handleCategoryChange = (nextCategory: TutorialCategory) => {
+        setCategory(nextCategory);
+        const first = tutorials.find((item) => item.category === nextCategory);
+        if (first) {
+            setSelectedKey(first.key);
+        }
+    };
+
+    const handleCopy = async (text: string, target: string, label = "内容") => {
         if (await copy(text)) {
-            setCopiedKey(key);
+            setCopiedTarget(target);
             message.success(`${label}已复制`);
             window.setTimeout(() => {
-                setCopiedKey((current) => (current === key ? null : current));
+                setCopiedTarget((cur) => (cur === target ? null : cur));
             }, 1800);
         }
     };
 
-    const handleSendTryRequest = async () => {
-        if (!selectedEndpoint) return;
-        if (selectedEndpoint.requestBodyContentType === "multipart/form-data") {
-            message.info("multipart/form-data 文件上传请直接复制右侧 curl / Python 命令在本地执行");
-            return;
-        }
-        const unresolvedPath = selectedEndpoint.parameters.find((p) => p.in === "path" && !pathValues[p.name]?.trim());
-        if (unresolvedPath) {
-            message.warning(`请先填写路径参数 ${unresolvedPath.name}`);
-            return;
-        }
+    const handleCopyMarkdown = () => {
+        const md = buildTutorialMarkdown(activeItem, visibleSteps, origin, codeLang);
+        void handleCopy(md, "markdown", "Markdown 教程");
+    };
+
+    const executeFetch = async (
+        method: string,
+        path: string,
+        contentType: "json" | "none" | "multipart",
+        bodyText?: string,
+        file?: File | null,
+    ): Promise<PlaygroundResult> => {
+        const startedAt = performance.now();
+        const url = path.startsWith("http://") || path.startsWith("https://") ? path : `${origin}${path}`;
         const headers: Record<string, string> = { Accept: "application/json" };
-        const trimmedKey = apiKeyInput.trim();
-        if (!selectedEndpoint.publicNoAuth && trimmedKey) {
-            if (authStyle === "bearer") {
-                headers["Authorization"] = `Bearer ${trimmedKey}`;
-            } else {
+        const trimmedKey = apiKey.trim();
+        if (trimmedKey) {
+            if (authMode === "x-api-key") {
                 headers["X-API-Key"] = trimmedKey;
+            } else {
+                headers["Authorization"] = `Bearer ${trimmedKey}`;
             }
         }
-        let body: string | undefined;
-        if (!["GET", "HEAD"].includes(selectedEndpoint.method) && bodyText.trim()) {
-            headers["Content-Type"] = selectedEndpoint.requestBodyContentType || "application/json";
+
+        let body: BodyInit | undefined;
+        if (contentType === "multipart") {
+            if (!file) {
+                throw new Error("请先选择一个本地文件");
+            }
+            const form = new FormData();
+            form.append(activeTestCase?.multipartFieldName || "file", file);
+            body = form;
+        } else if (contentType === "json" && method !== "GET" && bodyText?.trim()) {
+            headers["Content-Type"] = "application/json";
             body = bodyText;
         }
 
-        setSending(true);
-        const started = performance.now();
-        try {
-            const response = await fetch(resolvedURL, {
-                method: selectedEndpoint.method,
-                headers,
-                body,
-                // 若输入了 API Key，显式 omit Cookie 以精确模拟外部脚本调用环境；否则允许复用当前浏览器登录态。
-                credentials: trimmedKey ? "omit" : "include",
-            });
-            const durationMs = Math.round(performance.now() - started);
-            const contentType = response.headers.get("content-type") || "";
-            let text = "";
-            if (contentType.includes("application/json")) {
-                const raw = await response.text();
-                try {
-                    text = JSON.stringify(JSON.parse(raw), null, 2);
-                } catch {
-                    text = raw;
-                }
-            } else if (contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("audio/")) {
-                const blob = await response.blob();
-                text = `[二进制媒体响应: ${contentType}, ${blob.size.toLocaleString()} bytes]`;
-            } else {
-                text = await response.text();
-                if (text.length > 20_000) {
-                    text = `${text.slice(0, 20_000)}\n\n...（响应过长，已截断显示前 20,000 字符）`;
-                }
+        const response = await fetch(url, {
+            method,
+            headers,
+            body,
+            credentials: "omit",
+        });
+        const durationMs = Math.round(performance.now() - startedAt);
+        const respType = response.headers.get("content-type") ?? "";
+        let text = "";
+        let extra: { taskId?: string; taskStatus?: string; resourceId?: string } = {};
+
+        if (respType.includes("application/json")) {
+            const raw = await response.text();
+            try {
+                const parsed = JSON.parse(raw);
+                text = JSON.stringify(parsed, null, 2);
+                extra = extractTaskAndResource(parsed);
+            } catch {
+                text = raw;
             }
-            setTryResponse({
-                status: response.status,
-                statusText: response.statusText,
-                durationMs,
-                contentType,
-                bodyText: text || "(空响应体)",
-                isError: !response.ok,
-            });
-        } catch (error) {
-            setTryResponse({
+        } else if (respType.startsWith("text/") || respType.includes("yaml")) {
+            text = await response.text();
+        } else {
+            const blob = await response.blob();
+            text = `[二进制响应 ${respType || "application/octet-stream"}，大小 ${blob.size} 字节]`;
+        }
+
+        return {
+            status: response.status,
+            statusText: response.statusText,
+            durationMs,
+            contentType: respType,
+            body: text,
+            ...extra,
+        };
+    };
+
+    const handleRunSandbox = async () => {
+        if (!activeTestCase) return;
+        setRunning(true);
+        try {
+            const result = await executeFetch(
+                activeTestCase.method,
+                sandboxPath.trim() || activeTestCase.path,
+                activeTestCase.contentType,
+                sandboxBody,
+                uploadFile,
+            );
+            setPlaygroundResult(result);
+        } catch (err) {
+            setPlaygroundResult({
                 status: 0,
-                statusText: "Network Error",
-                durationMs: Math.round(performance.now() - started),
+                statusText: "Request Failed",
+                durationMs: 0,
                 contentType: "text/plain",
-                bodyText: error instanceof Error ? error.message : String(error),
-                isError: true,
+                body: err instanceof Error ? err.message : "请求发送失败",
             });
         } finally {
-            setSending(false);
+            setRunning(false);
         }
     };
 
-    const apiKeyCount = useMemo(() => allEndpoints.filter((ep) => ep.apiKeyAllowed).length, [allEndpoints]);
-    const loading = openApiQuery.isLoading || endpointsQuery.isLoading;
+    const handlePollTask = async (taskId: string) => {
+        setPolling(true);
+        try {
+            const result = await executeFetch("GET", `/api/tasks/${encodeURIComponent(taskId)}`, "none");
+            setPlaygroundResult((prev) => ({
+                ...result,
+                taskId: result.taskId || prev?.taskId || taskId,
+            }));
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "轮询失败");
+        } finally {
+            setPolling(false);
+        }
+    };
+
+    const activeEntryStep = hasModelPicker ? modelEntries[clampedEntryIndex]?.step : undefined;
+    const isModelSelection = modelEntries.some((entry) => Boolean(entry.step.modelKey));
+    const effectiveBaseUrl = activeItem.externalBaseUrl || origin;
+    const openAPIPathCount = openAPIQuery.data ? Object.keys(openAPIQuery.data.paths ?? {}).length : 233;
 
     return (
-        <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+        <div className="yc-docs-studio">
             {/* 顶部导航栏 */}
-            <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-card/80 px-4 py-3 backdrop-blur md:px-6">
-                <div className="flex items-center gap-3">
-                    <Link
-                        to="/"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                    >
-                        <ArrowLeft className="size-3.5" />
-                        返回工作台
-                    </Link>
-                    <div className="flex items-center gap-2">
-                        <BookOpen className="size-5 text-primary" />
-                        <h1 className="text-base font-semibold tracking-tight">影策开放 API 文档</h1>
-                        <Tag color="blue" className="m-0">
-                            OpenAPI {openApiQuery.data?.openapi || "3.0.3"}
+            <header className="yc-docs-topbar">
+                <div className="yc-docs-topbar-inner">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Link
+                            to="/"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--docs-muted)] hover:text-[var(--docs-accent)]"
+                        >
+                            <ArrowLeft size={14} />
+                            返回 {brandName}
+                        </Link>
+                        <span className="text-[var(--docs-border)]">/</span>
+                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--docs-ink)]">
+                            <Rocket size={15} className="text-[var(--docs-accent)]" />
+                            API 接入教程
+                        </span>
+                        <Tag color="green" className="m-0">
+                            前缀 yck_ · 开放 {endpointsQuery.data?.endpoints.length ?? 34} 条工作台接口
                         </Tag>
                     </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center rounded-lg border border-border/80 bg-background p-0.5 text-xs">
-                        <button
-                            type="button"
-                            onClick={() => setScopeFilter("api-key")}
-                            className={`rounded-md px-2.5 py-1 font-medium transition ${
-                                scopeFilter === "api-key" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            API Key 工作台接口 ({apiKeyCount})
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setScopeFilter("all")}
-                            className={`rounded-md px-2.5 py-1 font-medium transition ${
-                                scopeFilter === "all" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            完整 OpenAPI ({allEndpoints.length})
-                        </button>
-                    </div>
-
-                    <a href="/api/openapi.yaml" target="_blank" rel="noreferrer">
-                        <Button size="small" icon={<Download className="size-3.5" />}>
-                            YAML
-                        </Button>
-                    </a>
-                    <a href="/api/openapi.json" target="_blank" rel="noreferrer">
-                        <Button size="small" icon={<Download className="size-3.5" />}>
-                            JSON
-                        </Button>
-                    </a>
-                    <Link to="/settings?section=api-keys">
-                        <Button size="small" type="primary" icon={<KeyRound className="size-3.5" />}>
-                            管理我的 API Key
-                        </Button>
-                    </Link>
-                </div>
-            </header>
-
-            {/* 主体两栏布局 */}
-            <div className="flex min-h-0 flex-1 overflow-hidden">
-                {/* 左侧端点目录 */}
-                <aside className="flex w-72 shrink-0 flex-col border-r border-border/70 bg-card/40 lg:w-80">
-                    <div className="border-b border-border/60 p-3">
-                        <Input
-                            allowClear
-                            value={searchText}
-                            onChange={(e) => setSearchText(e.target.value)}
-                            prefix={<Search className="size-3.5 text-muted-foreground" />}
-                            placeholder="搜索路径、功能或分类…"
-                        />
-                    </div>
-                    <nav className="min-h-0 flex-1 overflow-y-auto p-2.5 space-y-4">
-                        <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-lg border border-[var(--docs-border)] bg-[var(--docs-surface-soft)] p-0.5 text-xs">
                             <button
                                 type="button"
-                                onClick={() => setSelectedId(QUICKSTART_VIEW_ID)}
-                                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
-                                    selectedId === QUICKSTART_VIEW_ID
-                                        ? "bg-primary/12 text-primary"
-                                        : "text-foreground/85 hover:bg-muted/70"
+                                onClick={() => setViewMode("tutorials")}
+                                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition ${
+                                    viewMode === "tutorials"
+                                        ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
+                                        : "text-[var(--docs-muted)]"
                                 }`}
                             >
-                                <Sparkles className="size-4 shrink-0" />
-                                <span>快速开始与鉴权说明</span>
+                                <BookOpenText size={13} />
+                                接入教程
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("openapi")}
+                                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition ${
+                                    viewMode === "openapi"
+                                        ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
+                                        : "text-[var(--docs-muted)]"
+                                }`}
+                            >
+                                <Braces size={13} />
+                                完整 OpenAPI ({openAPIPathCount})
                             </button>
                         </div>
 
-                        {loading ? (
-                            <div className="px-3 py-6 text-xs text-muted-foreground">正在加载接口目录…</div>
-                        ) : openApiQuery.isError ? (
-                            <div className="px-3 py-6 text-xs text-rose-500">
-                                {openApiQuery.error instanceof Error ? openApiQuery.error.message : "加载规范失败"}
+                        <a href="/api/openapi.yaml" target="_blank" rel="noreferrer">
+                            <Button size="small" icon={<Download size={13} />}>
+                                YAML
+                            </Button>
+                        </a>
+                        <a href="/api/openapi.json" target="_blank" rel="noreferrer">
+                            <Button size="small" icon={<Download size={13} />}>
+                                JSON
+                            </Button>
+                        </a>
+                        <Link to="/settings?section=api-keys">
+                            <Button type="primary" size="small" icon={<KeyRound size={13} />}>
+                                获取 API Key
+                            </Button>
+                        </Link>
+                    </div>
+                </div>
+            </header>
+
+            <main className="yc-docs-main">
+                {/* Masthead（完整继承 KaiyunCode 开发者中心头图与 Base URL 卡片） */}
+                <section className="yc-docs-masthead">
+                    <div className="yc-docs-masthead-top">
+                        <div className="yc-docs-masthead-copy">
+                            <span className="yc-docs-masthead-kicker">
+                                <Rocket size={14} aria-hidden />
+                                开发者中心 / DOCUMENTATION
+                            </span>
+                            <h1>从第一个请求开始。</h1>
+                            <p>
+                                选择能力与模型，获取实时匹配当前站点的可运行示例，在此完成参数核对、在线调试与异步轮询；同时保留開運中转标准 OpenAI / Claude / Gemini 协议与客户端配置速查。
+                            </p>
+                        </div>
+
+                        <div className="yc-docs-base-card" aria-label="当前 API 环境">
+                            <span>Studio Base URL</span>
+                            <div className="yc-docs-base-value">
+                                <code>{origin}</code>
+                                <button
+                                    type="button"
+                                    aria-label="复制 Base URL"
+                                    onClick={() => void handleCopy(origin, "base-url", "Base URL")}
+                                >
+                                    {copiedTarget === "base-url" ? <Check size={15} /> : <Copy size={15} />}
+                                </button>
                             </div>
-                        ) : groupedEndpoints.length === 0 ? (
-                            <div className="px-3 py-6 text-xs text-muted-foreground">没有匹配的接口</div>
-                        ) : (
-                            groupedEndpoints.map((group) => (
-                                <div key={group.key} className="space-y-1">
-                                    <div className="flex items-center justify-between px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                        <span>{group.label}</span>
-                                        <span>{group.items.length}</span>
+                            <div className="yc-docs-base-links">
+                                <Link to="/settings?section=api-keys">
+                                    <KeyRound size={13} />
+                                    获取 API Key
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewMode(viewMode === "tutorials" ? "openapi" : "tutorials")}
+                                >
+                                    {viewMode === "tutorials" ? "浏览完整 OpenAPI" : "返回接入教程"}
+                                    <ChevronRight size={13} />
+                                </button>
+                            </div>
+                            <small>
+                                {TUTORIAL_CATEGORY_META[category].label} · {groupedCategoryItems.api.length} 篇工作台 API ·{" "}
+                                {groupedCategoryItems.client.length} 篇协议/客户端 · 共 {tutorials.length} 篇
+                            </small>
+                        </div>
+                    </div>
+
+                    {viewMode === "tutorials" ? (
+                        <div className="yc-docs-category-strip" role="tablist" aria-label="能力分类">
+                            {CATEGORY_ORDER.map((cat) => {
+                                const meta = TUTORIAL_CATEGORY_META[cat];
+                                const active = category === cat;
+                                return (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        className={`yc-docs-category-tab${active ? " is-active" : ""}`}
+                                        onClick={() => handleCategoryChange(cat)}
+                                    >
+                                        <span className="yc-docs-category-icon">
+                                            <CategoryIcon category={cat} size={17} />
+                                        </span>
+                                        <span className="yc-docs-category-text">
+                                            <strong>{meta.label}</strong>
+                                            <small>{meta.subtitle}</small>
+                                        </span>
+                                        <em>{categoryCounts[cat]}</em>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    ) : null}
+                </section>
+
+                {viewMode === "openapi" ? (
+                    <OpenAPIExplorer
+                        openAPIDoc={openAPIQuery.data}
+                        allowedEndpoints={endpointsQuery.data?.endpoints}
+                        isLoading={openAPIQuery.isLoading}
+                        error={openAPIQuery.error}
+                        origin={origin}
+                        apiKey={apiKey}
+                        onApiKeyChange={setApiKey}
+                        authMode={authMode}
+                        onAuthModeChange={setAuthMode}
+                    />
+                ) : (
+                    <div className="yc-docs-stage">
+                        {/* 左侧分组目录（继承 KaiyunCode 左侧 Sticky 导航） */}
+                        <aside className="yc-docs-sidebar" aria-label="教程目录">
+                            <div className="yc-docs-sidebar-group">
+                                <div className="yc-docs-sidebar-group-title">
+                                    <span>API 接入（本站 yck_）</span>
+                                    <small>{groupedCategoryItems.api.length}</small>
+                                </div>
+                                {groupedCategoryItems.api.map((item) => {
+                                    const active = activeItem.key === item.key;
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            className={`yc-docs-nav-item${active ? " is-active" : ""}`}
+                                            onClick={() => setSelectedKey(item.key)}
+                                        >
+                                            <span className="yc-docs-nav-item-name">
+                                                <span>{item.name}</span>
+                                                {item.badge ? (
+                                                    <span className={`yc-docs-badge ${item.badge}`}>
+                                                        {TUTORIAL_BADGE_LABELS[item.badge]}
+                                                    </span>
+                                                ) : null}
+                                            </span>
+                                            <ChevronRight size={14} className="shrink-0 opacity-60" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {groupedCategoryItems.client.length > 0 ? (
+                                <div className="yc-docs-sidebar-group">
+                                    <div className="yc-docs-sidebar-group-title">
+                                        <span>開運中转与客户端</span>
+                                        <small>{groupedCategoryItems.client.length}</small>
                                     </div>
-                                    <div className="space-y-0.5">
-                                        {group.items.map((ep) => {
-                                            const active = selectedId === ep.id;
+                                    {groupedCategoryItems.client.map((item) => {
+                                        const active = activeItem.key === item.key;
+                                        return (
+                                            <button
+                                                key={item.key}
+                                                type="button"
+                                                className={`yc-docs-nav-item${active ? " is-active" : ""}`}
+                                                onClick={() => setSelectedKey(item.key)}
+                                            >
+                                                <span className="yc-docs-nav-item-name">
+                                                    <span>{item.name}</span>
+                                                    {item.badge ? (
+                                                        <span className={`yc-docs-badge ${item.badge}`}>
+                                                            {TUTORIAL_BADGE_LABELS[item.badge]}
+                                                        </span>
+                                                    ) : null}
+                                                </span>
+                                                <ChevronRight size={14} className="shrink-0 opacity-60" />
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : null}
+                        </aside>
+
+                        {/* 右侧产品文档区（继承 KaiyunCode docs-product-shell） */}
+                        <article className="yc-docs-shell">
+                            <header className="yc-docs-hero">
+                                <div className="yc-docs-hero-title">
+                                    <span className="yc-docs-hero-icon">
+                                        <CategoryIcon category={activeItem.category} size={21} />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <span className="yc-docs-hero-kicker">
+                                            {TUTORIAL_CATEGORY_META[activeItem.category].label} / {TUTORIAL_MODE_LABELS[activeItem.mode]}
+                                        </span>
+                                        <h2>{activeItem.name}</h2>
+                                        <p>{activeItem.description}</p>
+                                    </div>
+                                </div>
+
+                                <div className="yc-docs-hero-actions">
+                                    <span className="yc-docs-endpoint-pill">
+                                        <span>{activeItem.method || "API"}</span>
+                                        <code>
+                                            {activeItem.externalBaseUrl
+                                                ? `${activeItem.externalBaseUrl}${activeItem.endpointPath?.startsWith("/") ? activeItem.endpointPath : ""}`
+                                                : activeItem.endpointPath || "/api"}
+                                        </code>
+                                    </span>
+
+                                    {activeItem.mode === "api" ? (
+                                        <Select
+                                            size="small"
+                                            value={authMode}
+                                            onChange={(v) => setAuthMode(v)}
+                                            style={{ width: 185 }}
+                                            options={[
+                                                { value: "bearer", label: "Authorization: Bearer" },
+                                                { value: "x-api-key", label: "X-API-Key" },
+                                            ]}
+                                        />
+                                    ) : (
+                                        <a
+                                            href="https://kaiyuncode.com/docs"
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--docs-accent)]"
+                                        >
+                                            前往開運中转完整文档
+                                            <ExternalLink size={12} />
+                                        </a>
+                                    )}
+
+                                    <button type="button" className="yc-docs-md-btn" onClick={handleCopyMarkdown}>
+                                        {copiedTarget === "markdown" ? <Check size={14} /> : <FileCode2 size={14} />}
+                                        {copiedTarget === "markdown" ? "已复制 Markdown" : "复制 Markdown"}
+                                    </button>
+                                </div>
+                            </header>
+
+                            {/* 模型 / 方式选择器（继承 KaiyunCode TutorialModelPicker，动态绑定站点实时模型） */}
+                            {hasModelPicker ? (
+                                <section className="yc-docs-model-picker" aria-label="选择接入模型">
+                                    <div className="yc-docs-model-picker-head">
+                                        <div className="yc-docs-model-picker-title">
+                                            <span className="yc-docs-model-picker-icon">
+                                                <Layers3 size={15} />
+                                            </span>
+                                            <strong>{isModelSelection ? "选择模型（实时同步当前站点目录）" : "选择接入方式"}</strong>
+                                        </div>
+                                        <span className="yc-docs-model-picker-count">
+                                            <b>{modelEntries.length}</b>
+                                            {isModelSelection ? "个模型" : "个选项"}
+                                        </span>
+                                    </div>
+                                    <div className="yc-docs-model-options" role="group">
+                                        {modelEntries.map((entry, idx) => {
+                                            const active = idx === clampedEntryIndex;
                                             return (
                                                 <button
-                                                    key={ep.id}
+                                                    key={`${entry.step.shortLabel}-${idx}`}
                                                     type="button"
-                                                    onClick={() => setSelectedId(ep.id)}
-                                                    className={`group flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left transition ${
-                                                        active ? "bg-primary/12 text-foreground" : "hover:bg-muted/70"
-                                                    }`}
+                                                    className={`yc-docs-model-option${active ? " is-active" : ""}`}
+                                                    aria-pressed={active}
+                                                    onClick={() => setActiveEntryIndex(idx)}
                                                 >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span
-                                                            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                                                METHOD_BADGE_CLASSES[ep.method] || "bg-muted text-foreground"
-                                                            }`}
-                                                        >
-                                                            {ep.method}
-                                                        </span>
-                                                        <span className="truncate font-mono text-xs text-foreground/90">{ep.fullPath}</span>
-                                                    </div>
-                                                    <span className="truncate text-[11px] text-muted-foreground">{ep.summary}</span>
+                                                    <span>{entry.step.shortLabel || entry.step.title}</span>
+                                                    <span className="yc-docs-model-option-check" aria-hidden>
+                                                        {active ? <Check size={12} strokeWidth={2.5} /> : null}
+                                                    </span>
                                                 </button>
                                             );
                                         })}
                                     </div>
-                                </div>
-                            ))
-                        )}
-                    </nav>
-                </aside>
+                                    <small className="text-[11px] text-[var(--docs-muted)]">
+                                        切换后参数说明、代码示例与在线调试请求体自动同步。
+                                    </small>
+                                </section>
+                            ) : null}
 
-                {/* 右侧内容与调试区 */}
-                <main className="min-h-0 flex-1 overflow-y-auto p-5 md:p-8">
-                    {/* 顶部公共调试凭据栏 */}
-                    <div className="mx-auto mb-6 max-w-5xl rounded-xl border border-border/70 bg-card/60 p-4">
-                        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-                            <div className="flex items-center gap-2 text-sm font-medium shrink-0">
-                                <KeyRound className="size-4 text-primary" />
-                                <span>在线调试 API Key</span>
-                            </div>
-                            <Input.Password
-                                value={apiKeyInput}
-                                onChange={(e) => setApiKeyInput(e.target.value)}
-                                placeholder={`粘贴你的 ${endpointsQuery.data?.prefix || "yck_"}... 密钥（仅保留在当前浏览器内存中，用于生成示例与发起在线测试）`}
-                                className="flex-1 font-mono text-xs"
-                            />
-                            <Select<AuthHeaderStyle>
-                                value={authStyle}
-                                onChange={setAuthStyle}
-                                className="w-full lg:w-52"
-                                options={[
-                                    { value: "bearer", label: "Authorization: Bearer" },
-                                    { value: "x-api-key", label: "X-API-Key Header" },
-                                ]}
-                            />
-                        </div>
-                    </div>
-
-                    {selectedEndpoint === null ? (
-                        <div className="mx-auto max-w-5xl space-y-6">
-                            <section className="rounded-xl border border-border/70 bg-card/50 p-6">
-                                <h2 className="text-xl font-semibold">快速接入影策工作台 API</h2>
-                                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                                    通过个人 API Key，外部脚本、自动化任务或业务系统可以直接调用影策的账号积分查询、模型目录与报价、工作台生图/生视频、通用生成任务、参考素材上传与成品下载接口，并复用你在本站配置的渠道与积分体系。
-                                </p>
-
-                                <div className="mt-5 grid gap-4 md:grid-cols-3">
-                                    <div className="rounded-lg border border-border/70 bg-background/80 p-4">
-                                        <div className="flex items-center gap-2 text-sm font-semibold">
-                                            <KeyRound className="size-4 text-primary" />
-                                            1. 申请个人 API Key
-                                        </div>
-                                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                                            登录后前往「设置 → API Key」新建密钥（前缀 <code className="font-mono">yck_</code>），支持设置有效期或随时吊销。
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border border-border/70 bg-background/80 p-4">
-                                        <div className="flex items-center gap-2 text-sm font-semibold">
-                                            <ShieldCheck className="size-4 text-emerald-500" />
-                                            2. 携带认证请求头
-                                        </div>
-                                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                                            支持 <code className="font-mono">Authorization: Bearer yck_...</code> 或{" "}
-                                            <code className="font-mono">X-API-Key: yck_...</code>，两种方式等价且自动隔离浏览器 Cookie。
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border border-border/70 bg-background/80 p-4">
-                                        <div className="flex items-center gap-2 text-sm font-semibold">
-                                            <Terminal className="size-4 text-blue-500" />
-                                            3. 统一响应信封
-                                        </div>
-                                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                                            所有业务接口返回 <code className="font-mono">{`{ code, data, msg, reason }`}</code>，<code className="font-mono">code === 0</code> 表示成功，程序判断错误请优先使用 <code className="font-mono">reason</code>。
-                                        </p>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section className="rounded-xl border border-border/70 bg-card/50 p-6">
-                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                    <h3 className="text-base font-semibold">端到端工作台调用示例（cURL）</h3>
-                                    <Button
-                                        size="small"
-                                        icon={copiedKey === "qs" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                                        onClick={() => handleCopy(quickStartSnippet, "qs", "示例代码")}
+                            {/* 分区标签（继承 KaiyunCode docs-reader-tabs） */}
+                            <nav className="yc-docs-reader-tabs" aria-label="文档分区">
+                                <button
+                                    type="button"
+                                    className={activeSection === "reference" ? "is-active" : ""}
+                                    onClick={() => setActiveSection("reference")}
+                                >
+                                    <BookOpenText size={15} />
+                                    参数与说明
+                                    {parameterCount > 0 ? <small>{parameterCount}</small> : null}
+                                </button>
+                                {activeItem.mode === "api" && testCases.length > 0 ? (
+                                    <button
+                                        type="button"
+                                        className={activeSection === "test" ? "is-active" : ""}
+                                        onClick={() => setActiveSection("test")}
                                     >
-                                        {copiedKey === "qs" ? "已复制" : "复制代码"}
-                                    </Button>
-                                </div>
-                                <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100">
-                                    {quickStartSnippet}
-                                </pre>
-                            </section>
-
-                            <section className="rounded-xl border border-border/70 bg-card/50 p-6">
-                                <h3 className="text-base font-semibold">API Key 安全边界说明</h3>
-                                <ul className="mt-2 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
-                                    <li>
-                                        <strong>最小权限白名单</strong>：API Key 仅可访问左侧「API Key 工作台接口」清单中的 {apiKeyCount} 个端点，访问密钥管理、账号改密、支付充值、后台管理等敏感路径会直接返回 <code className="font-mono">403 Forbidden</code>。
-                                    </li>
-                                    <li>
-                                        <strong>单向哈希存储</strong>：数据库仅存储 SHA-256 哈希，明文只在创建瞬间返回一次；泄露后在设置页一键吊销即刻失效。
-                                    </li>
-                                    <li>
-                                        <strong>上游密钥兼容</strong>：网关仅识别 <code className="font-mono">yck_</code> 前缀的 Bearer Token，不会干扰自定义渠道中转透传给上游的 <code className="font-mono">sk-...</code> 密钥。
-                                    </li>
-                                </ul>
-                            </section>
-                        </div>
-                    ) : (
-                        <div className="mx-auto max-w-5xl space-y-6">
-                            {/* 端点头部信息 */}
-                            <section className="rounded-xl border border-border/70 bg-card/50 p-5 md:p-6">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span
-                                        className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-xs font-bold ${
-                                            METHOD_BADGE_CLASSES[selectedEndpoint.method] || "bg-muted"
-                                        }`}
-                                    >
-                                        {selectedEndpoint.method}
-                                    </span>
-                                    <code className="break-all font-mono text-sm font-semibold">{selectedEndpoint.fullPath}</code>
-                                    {selectedEndpoint.publicNoAuth ? (
-                                        <Tag color="default">公开无需鉴权</Tag>
-                                    ) : selectedEndpoint.apiKeyAllowed ? (
-                                        <Tag color="green" icon={<ShieldCheck className="mr-1 inline size-3" />}>
-                                            支持 API Key
-                                        </Tag>
-                                    ) : (
-                                        <Tag color="orange" icon={<Lock className="mr-1 inline size-3" />}>
-                                            仅限网页 Cookie
-                                        </Tag>
-                                    )}
-                                </div>
-                                <h2 className="mt-3 text-lg font-semibold">{selectedEndpoint.summary}</h2>
-                                {selectedEndpoint.description ? (
-                                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                                        {selectedEndpoint.description}
-                                    </p>
+                                        <FlaskConical size={15} />
+                                        在线调试
+                                    </button>
                                 ) : null}
-                            </section>
+                                <button
+                                    type="button"
+                                    className={activeSection === "help" ? "is-active" : ""}
+                                    onClick={() => setActiveSection("help")}
+                                >
+                                    <AlertCircle size={15} />
+                                    常见问题
+                                </button>
+                            </nav>
 
-                            <div className="grid gap-6 xl:grid-cols-12">
-                                {/* 左：参数与请求体编辑 + 在线调试 */}
-                                <section className="space-y-5 xl:col-span-7">
-                                    {selectedEndpoint.parameters.length > 0 ? (
-                                        <div className="rounded-xl border border-border/70 bg-card/50 p-4 md:p-5">
-                                            <h3 className="mb-3 text-sm font-semibold">请求参数</h3>
-                                            <div className="space-y-3">
-                                                {selectedEndpoint.parameters.map((param) => {
-                                                    const isPath = param.in === "path";
-                                                    const isQuery = param.in === "query";
-                                                    const val = isPath ? pathValues[param.name] || "" : isQuery ? queryValues[param.name] || "" : "";
-                                                    return (
-                                                        <div key={`${param.in}:${param.name}`} className="space-y-1">
-                                                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                                <code className="font-mono font-semibold">{param.name}</code>
-                                                                <Tag className="m-0 text-[10px]">{param.in}</Tag>
-                                                                <span className="font-mono text-[11px] text-muted-foreground">{param.type}</span>
-                                                                {param.required ? <span className="text-rose-500">*必填</span> : null}
-                                                            </div>
-                                                            {param.description ? <p className="text-xs text-muted-foreground">{param.description}</p> : null}
-                                                            {isPath || isQuery ? (
-                                                                <Input
-                                                                    size="small"
-                                                                    value={val}
-                                                                    onChange={(e) => {
-                                                                        const next = e.target.value;
-                                                                        if (isPath) setPathValues((prev) => ({ ...prev, [param.name]: next }));
-                                                                        if (isQuery) setQueryValues((prev) => ({ ...prev, [param.name]: next }));
-                                                                    }}
-                                                                    placeholder={param.example || `输入 ${param.name}`}
-                                                                    className="font-mono text-xs"
-                                                                />
-                                                            ) : null}
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-                                    ) : null}
+                            {/* 分区 1：参数与说明 */}
+                            {activeSection === "reference" ? (
+                                <section className="grid gap-5" aria-label="参数与说明">
+                                    <div className="yc-docs-section-heading">
+                                        <span>REFERENCE</span>
+                                        <h3>
+                                            {activeEntryStep?.modelKey
+                                                ? `${activeEntryStep.modelKey} 的参数与调用示例`
+                                                : "完整接入说明"}
+                                        </h3>
+                                        <p>
+                                            Base URL：<code>{effectiveBaseUrl}</code>；参数表与请求示例随所选模型实时更新。
+                                        </p>
+                                    </div>
 
-                                    {!["GET", "HEAD"].includes(selectedEndpoint.method) &&
-                                    (selectedEndpoint.requestBodyContentType || bodyText) ? (
-                                        <div className="rounded-xl border border-border/70 bg-card/50 p-4 md:p-5">
-                                            <div className="mb-2 flex items-center justify-between">
-                                                <h3 className="text-sm font-semibold">请求体 ({selectedEndpoint.requestBodyContentType || "application/json"})</h3>
-                                                {selectedEndpoint.requestBodyRequired ? <Tag color="red">Required</Tag> : null}
-                                            </div>
-                                            {selectedEndpoint.requestBodyContentType === "multipart/form-data" ? (
-                                                <p className="text-xs text-muted-foreground">
-                                                    该接口接收 <code className="font-mono">multipart/form-data</code> 文件上传（字段 <code className="font-mono">file</code> 与 <code className="font-mono">kind</code>），请直接复制右侧 cURL / Python 命令在本地终端测试。
-                                                </p>
-                                            ) : (
-                                                <Input.TextArea
-                                                    value={bodyText}
-                                                    onChange={(e) => setBodyText(e.target.value)}
-                                                    autoSize={{ minRows: 5, maxRows: 16 }}
-                                                    className="font-mono text-xs"
-                                                    placeholder='{"key": "value"}'
-                                                />
-                                            )}
-                                        </div>
-                                    ) : null}
-
-                                    <div className="rounded-xl border border-border/70 bg-card/50 p-4 md:p-5">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div>
-                                                <h3 className="text-sm font-semibold">在线调试（Try It Out）</h3>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {apiKeyInput.trim()
-                                                        ? `将使用上方填写的 API Key（${authStyle === "bearer" ? "Bearer" : "X-API-Key"}）向当前站点发起真实请求`
-                                                        : "未填写 API Key 时将复用当前浏览器登录态 Cookie；建议填入 API Key 模拟外部脚本调用"}
-                                                </p>
-                                            </div>
-                                            <Button
-                                                type="primary"
-                                                icon={<Play className="size-3.5" />}
-                                                loading={sending}
-                                                onClick={() => void handleSendTryRequest()}
-                                            >
-                                                发送请求
-                                            </Button>
-                                        </div>
-
-                                        {tryResponse ? (
-                                            <div className="mt-4 space-y-2">
-                                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                    <Tag color={tryResponse.isError ? "red" : "green"}>
-                                                        HTTP {tryResponse.status} {tryResponse.statusText}
-                                                    </Tag>
-                                                    <span className="text-muted-foreground">{tryResponse.durationMs} ms</span>
-                                                    {tryResponse.contentType ? (
-                                                        <span className="font-mono text-muted-foreground">{tryResponse.contentType}</span>
+                                    {visibleSteps.map(({ step }, idx) => (
+                                        <details className="yc-docs-step-card" key={`${activeItem.key}-${step.title}-${idx}`} open>
+                                            <summary>
+                                                <span className="yc-docs-step-num">{String(idx + 1).padStart(2, "0")}</span>
+                                                <div className="grid gap-0.5 min-w-0">
+                                                    <strong className="text-[13px] text-[var(--docs-ink)]">{step.title}</strong>
+                                                    {step.subtitle ? (
+                                                        <small className="text-[11.5px] text-[var(--docs-muted)]">
+                                                            {step.subtitle}
+                                                        </small>
                                                     ) : null}
                                                 </div>
-                                                <pre className="max-h-96 overflow-auto rounded-lg bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-zinc-100">
-                                                    {tryResponse.bodyText}
+                                                <span className="text-[11px] text-[var(--docs-muted)]">
+                                                    {(step.parameters?.length ?? 0) + step.codeBlocks.length + (step.hints?.length ?? 0)} 项
+                                                </span>
+                                            </summary>
+                                            <div className="yc-docs-step-body">
+                                                {step.flow?.length ? (
+                                                    <div className="yc-docs-flow" aria-label="调用流程">
+                                                        {step.flow.map((label, stepIdx) => (
+                                                            <div key={label} className="inline-flex items-center gap-2">
+                                                                <span className="yc-docs-flow-step">
+                                                                    <span className="yc-docs-flow-num">{stepIdx + 1}</span>
+                                                                    {label}
+                                                                </span>
+                                                                {stepIdx < step.flow!.length - 1 ? (
+                                                                    <ChevronRight size={14} className="text-[var(--docs-muted)]" />
+                                                                ) : null}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : null}
+
+                                                <TutorialParameterTable parameters={step.parameters} />
+
+                                                {step.codeBlocks.map((block, bIdx) => {
+                                                    const copyId = `${activeItem.key}-${idx}-${bIdx}`;
+                                                    return (
+                                                        <TutorialCodeCard
+                                                            key={copyId}
+                                                            block={block}
+                                                            codeLang={codeLang}
+                                                            onCodeLangChange={setCodeLang}
+                                                            copied={copiedTarget === copyId}
+                                                            onCopy={(text) => void handleCopy(text, copyId, "代码示例")}
+                                                        />
+                                                    );
+                                                })}
+
+                                                <TutorialHintList hints={step.hints} />
+                                            </div>
+                                        </details>
+                                    ))}
+                                </section>
+                            ) : null}
+
+                            {/* 分区 2：在线调试（支持真实请求、文件上传与异步任务一键轮询） */}
+                            {activeSection === "test" && activeItem.mode === "api" && activeTestCase ? (
+                                <section className="grid gap-4" aria-label="在线调试">
+                                    <div className="yc-docs-section-heading">
+                                        <span>PLAYGROUND</span>
+                                        <h3>验证你的第一个请求</h3>
+                                        <p>
+                                            调试会以纯 API Key 方式（不携带浏览器登录 Cookie）发送真实请求并按模型定价计费，密钥仅保存在当前页面内存。
+                                        </p>
+                                    </div>
+
+                                    <div className="grid gap-4 rounded-xl border border-[var(--docs-border)] bg-[var(--docs-surface-soft)] p-4">
+                                        {testCases.length > 1 ? (
+                                            <div className="flex flex-wrap gap-2">
+                                                {testCases.map((tc, idx) => (
+                                                    <Button
+                                                        key={tc.id}
+                                                        size="small"
+                                                        type={idx === selectedCaseIndex ? "primary" : "default"}
+                                                        onClick={() => setSelectedCaseIndex(idx)}
+                                                    >
+                                                        {tc.title}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        ) : null}
+
+                                        <div className="grid gap-3 md:grid-cols-[200px_1fr]">
+                                            <Select
+                                                value={authMode}
+                                                onChange={(v) => setAuthMode(v)}
+                                                options={[
+                                                    { value: "bearer", label: "Authorization: Bearer" },
+                                                    { value: "x-api-key", label: "X-API-Key" },
+                                                ]}
+                                            />
+                                            <Input.Password
+                                                value={apiKey}
+                                                onChange={(e) => setApiKey(e.target.value)}
+                                                placeholder="粘贴个人 API Key（yck_...），前往设置 → API Key 创建"
+                                            />
+                                        </div>
+
+                                        <div className="grid gap-2">
+                                            <label className="text-xs font-semibold text-[var(--docs-muted)]">
+                                                请求地址（{activeTestCase.method}）
+                                            </label>
+                                            <Input
+                                                value={sandboxPath}
+                                                onChange={(e) => setSandboxPath(e.target.value)}
+                                                addonBefore={origin}
+                                                className="font-mono text-xs"
+                                            />
+                                            <span className="text-[11.5px] text-[var(--docs-muted)]">
+                                                {activeTestCase.summary}
+                                            </span>
+                                        </div>
+
+                                        {activeTestCase.contentType === "multipart" ? (
+                                            <div className="grid gap-2">
+                                                <label className="text-xs font-semibold text-[var(--docs-muted)]">
+                                                    选择本地文件（字段名：{activeTestCase.multipartFieldName || "file"}）
+                                                </label>
+                                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--docs-border)] bg-[var(--docs-surface)] px-4 py-3 text-xs font-medium text-[var(--docs-ink)] hover:border-[var(--docs-accent)]">
+                                                    <Upload size={14} className="text-[var(--docs-accent)]" />
+                                                    <span>{uploadFile ? `${uploadFile.name} (${Math.round(uploadFile.size / 1024)} KB)` : "点击选择图片或视频文件"}</span>
+                                                    <input
+                                                        type="file"
+                                                        className="hidden"
+                                                        onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                                                    />
+                                                </label>
+                                            </div>
+                                        ) : null}
+
+                                        {activeTestCase.contentType === "json" ? (
+                                            <div className="grid gap-1.5">
+                                                <label className="text-xs font-semibold text-[var(--docs-muted)]">
+                                                    请求体（JSON）
+                                                </label>
+                                                <Input.TextArea
+                                                    rows={10}
+                                                    value={sandboxBody}
+                                                    onChange={(e) => setSandboxBody(e.target.value)}
+                                                    className="font-mono text-xs"
+                                                />
+                                            </div>
+                                        ) : null}
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                type="primary"
+                                                icon={<Play size={14} />}
+                                                loading={running}
+                                                onClick={() => void handleRunSandbox()}
+                                            >
+                                                发送真实请求
+                                            </Button>
+                                            {playgroundResult?.taskId ? (
+                                                <Button
+                                                    icon={<RefreshCw size={14} />}
+                                                    loading={polling}
+                                                    onClick={() => void handlePollTask(playgroundResult.taskId!)}
+                                                >
+                                                    轮询任务状态 ({playgroundResult.taskId.slice(0, 10)}…)
+                                                </Button>
+                                            ) : null}
+                                            {playgroundResult?.resourceId ? (
+                                                <Button
+                                                    size="middle"
+                                                    icon={<Copy size={14} />}
+                                                    onClick={() =>
+                                                        void handleCopy(
+                                                            playgroundResult.resourceId!,
+                                                            "resp-resource-id",
+                                                            "resourceId",
+                                                        )
+                                                    }
+                                                >
+                                                    复制成品 resourceId
+                                                </Button>
+                                            ) : null}
+                                        </div>
+
+                                        {playgroundResult ? (
+                                            <div className="grid gap-2">
+                                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                    <Tag
+                                                        color={
+                                                            playgroundResult.status >= 200 && playgroundResult.status < 300
+                                                                ? "green"
+                                                                : "red"
+                                                        }
+                                                    >
+                                                        HTTP {playgroundResult.status} {playgroundResult.statusText}
+                                                    </Tag>
+                                                    <span className="text-[var(--docs-muted)]">
+                                                        {playgroundResult.durationMs} ms
+                                                    </span>
+                                                    {playgroundResult.taskStatus ? (
+                                                        <Tag color="blue">任务状态：{playgroundResult.taskStatus}</Tag>
+                                                    ) : null}
+                                                </div>
+                                                <pre className="yc-docs-code-pre rounded-lg border border-[var(--docs-code-border)] bg-[var(--docs-code-bg)]">
+                                                    {playgroundResult.body}
                                                 </pre>
                                             </div>
                                         ) : null}
                                     </div>
-
-                                    {selectedEndpoint.responses.length > 0 ? (
-                                        <div className="rounded-xl border border-border/70 bg-card/50 p-4 md:p-5">
-                                            <h3 className="mb-3 text-sm font-semibold">响应说明</h3>
-                                            <div className="space-y-2">
-                                                {selectedEndpoint.responses.map((resp) => (
-                                                    <div key={resp.status} className="flex items-start gap-2.5 text-xs">
-                                                        <Tag color={resp.status.startsWith("2") ? "green" : resp.status.startsWith("3") ? "blue" : "red"} className="m-0 shrink-0 font-mono">
-                                                            {resp.status}
-                                                        </Tag>
-                                                        <span className="leading-relaxed text-muted-foreground">{resp.description || "—"}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ) : null}
                                 </section>
+                            ) : null}
 
-                                {/* 右：实时代码片段 */}
-                                <section className="space-y-4 xl:col-span-5">
-                                    <div className="sticky top-0 rounded-xl border border-border/70 bg-card/50 p-4 md:p-5">
-                                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                            <div className="flex items-center gap-1 rounded-lg border border-border/80 bg-background p-0.5 text-xs">
-                                                {(["curl", "python", "javascript"] as SnippetLanguage[]).map((lang) => (
-                                                    <button
-                                                        key={lang}
-                                                        type="button"
-                                                        onClick={() => setSnippetLang(lang)}
-                                                        className={`rounded-md px-2.5 py-1 font-medium transition ${
-                                                            snippetLang === lang
-                                                                ? "bg-primary text-primary-foreground"
-                                                                : "text-muted-foreground hover:text-foreground"
-                                                        }`}
-                                                    >
-                                                        {lang === "curl" ? "cURL" : lang === "python" ? "Python" : "JavaScript"}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            <Button
-                                                size="small"
-                                                icon={copiedKey === "snippet" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                                                onClick={() => handleCopy(generatedSnippet, "snippet", "调用代码")}
-                                            >
-                                                {copiedKey === "snippet" ? "已复制" : "复制"}
-                                            </Button>
-                                        </div>
-                                        <div className="mb-2 break-all rounded-md bg-muted/70 px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
-                                            {selectedEndpoint.method} {resolvedURL}
-                                        </div>
-                                        <pre className="max-h-[32rem] overflow-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100">
-                                            {generatedSnippet}
-                                        </pre>
+                            {/* 分区 3：常见问题 */}
+                            {activeSection === "help" ? (
+                                <section className="grid gap-4" aria-label="常见问题">
+                                    <div className="yc-docs-section-heading">
+                                        <span>TROUBLESHOOTING</span>
+                                        <h3>常见问题排查</h3>
+                                        <p>结合调试区返回的 HTTP 状态码与错误信息快速定位问题。</p>
+                                    </div>
+
+                                    <div className="grid gap-3">
+                                        {TUTORIAL_TROUBLESHOOTING_ITEMS.map((item) => (
+                                            <details className="yc-docs-help-item" key={item.title} open>
+                                                <summary>
+                                                    <span>{item.title}</span>
+                                                    <ChevronRight size={15} />
+                                                </summary>
+                                                <p>{item.text}</p>
+                                            </details>
+                                        ))}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                                        <Link
+                                            to="/settings?section=api-keys"
+                                            className="inline-flex items-center gap-1 font-semibold text-[var(--docs-accent)]"
+                                        >
+                                            管理我的 API Key
+                                            <ChevronRight size={14} />
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewMode("openapi")}
+                                            className="inline-flex items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[var(--docs-accent)] cursor-pointer"
+                                        >
+                                            查看全部 OpenAPI 接口定义
+                                            <ChevronRight size={14} />
+                                        </button>
                                     </div>
                                 </section>
-                            </div>
-                        </div>
-                    )}
-                </main>
-            </div>
+                            ) : null}
+                        </article>
+                    </div>
+                )}
+            </main>
         </div>
     );
 }

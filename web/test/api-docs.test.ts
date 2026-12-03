@@ -7,7 +7,14 @@ import {
     normalizeEndpointRoute,
     parseOpenAPIEndpoints,
 } from "../src/lib/api-docs";
-import type { APIKeyAllowedEndpoint, OpenAPIDocument } from "../src/services/api/api-keys";
+import {
+    buildStudioTutorials,
+    buildTutorialMarkdown,
+    buildTutorialModelEntries,
+    extractCatalogModels,
+    selectTutorialSteps,
+} from "../src/lib/api-tutorials";
+import type { APIKeyAllowedEndpoint, OpenAPIDocument, PublicModelCatalogResponse } from "../src/services/api/api-keys";
 
 const sampleDoc: OpenAPIDocument = {
     openapi: "3.0.3",
@@ -143,5 +150,76 @@ describe("api-docs helpers", () => {
         const quickStart = buildQuickStartWorkflowSnippet("https://studio.example.com", "yck_demo", "x-api-key");
         expect(quickStart).toContain(`-H "X-API-Key: yck_demo"`);
         expect(quickStart).toContain(`/api/workbench/tasks`);
+    });
+
+    test("buildStudioTutorials dynamically binds live model catalog and exports Markdown", () => {
+        const sampleCatalog: PublicModelCatalogResponse = {
+            source: "system",
+            channels: [
+                {
+                    id: "CHANNEL_IMG",
+                    models: [
+                        {
+                            id: "M1",
+                            modelKey: "gpt-image-2.6-flare",
+                            displayName: "GPT Image 2.6 Flare",
+                            capability: "image",
+                            protocol: "a6api-image",
+                            capabilityConfig: {
+                                image: {
+                                    parameters: [
+                                        { name: "size", label: "画幅", type: "string", default: "3:4", values: ["1:1", "3:4"] },
+                                        { name: "imageResolution", label: "分辨率", type: "string", default: "2k", values: ["1k", "2k"] },
+                                    ],
+                                },
+                            },
+                        },
+                    ],
+                },
+                {
+                    id: "CHANNEL_VID",
+                    models: [
+                        {
+                            id: "M2",
+                            modelKey: "doubao-seedance-2-5-260628",
+                            displayName: "Seedance 2.5",
+                            capability: "video",
+                            protocol: "seedance-videos-compatible",
+                        },
+                    ],
+                },
+            ],
+        };
+
+        const extracted = extractCatalogModels(sampleCatalog);
+        expect(extracted.image).toHaveLength(1);
+        expect(extracted.video).toHaveLength(1);
+
+        const tutorials = buildStudioTutorials({
+            origin: "https://studio.kaiyuncode.com",
+            authMode: "bearer",
+            catalog: sampleCatalog,
+        });
+
+        const imgTutorial = tutorials.find((t) => t.key === "image_text_to_image");
+        expect(imgTutorial).toBeDefined();
+        const entries = buildTutorialModelEntries(imgTutorial!.steps);
+        expect(entries).toHaveLength(1);
+        expect(entries[0].step.modelKey).toBe("gpt-image-2.6-flare");
+
+        const visible = selectTutorialSteps(imgTutorial!.steps, entries, 0);
+        // 包含：流程步骤 + 所选模型步骤 + 轮询步骤
+        expect(visible).toHaveLength(3);
+        const md = buildTutorialMarkdown(imgTutorial!, visible, "https://studio.kaiyuncode.com", "curl");
+        expect(md).toContain("gpt-image-2.6-flare");
+        expect(md).toContain("CHANNEL_IMG");
+        expect(md).toContain("https://studio.kaiyuncode.com/api/workbench/tasks");
+        expect(md).toContain("https://studio.kaiyuncode.com/api/tasks/<TASK_ID>");
+
+        // 同时保留继承自 KaiyunCode 的标准协议与客户端配置教程
+        const gatewayText = tutorials.find((t) => t.key === "kaiyun_standard_protocols");
+        const clientSetup = tutorials.find((t) => t.key === "kaiyun_client_setup");
+        expect(gatewayText?.externalBaseUrl).toBe("https://kaiyuncode.com");
+        expect(clientSetup?.steps.some((s) => s.shortLabel === "Claude Code")).toBe(true);
     });
 });
