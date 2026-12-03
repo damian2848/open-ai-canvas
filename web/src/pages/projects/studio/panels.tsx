@@ -951,15 +951,15 @@ export const SettingsPanel = memo(function SettingsPanel({
                             </section>
                             <section className="drama-cfg-card">
                                 <SettingsTitle title="预算上限" detail="0 表示不限，含精修画布花费；达到后暂停，画布上也不能再生成" />
-                                <InputNumber className="!w-full" min={0} value={budgetMicro / 1_000_000} onChange={(value) => setBudget(value || 0)} suffix="积分" aria-label="预算上限" />
+                                <InputNumber className="!w-full" min={0} value={budgetMicro / 1_000_000} onChange={(value) => setBudget(value || 0)} prefix="¥" suffix="元" aria-label="预算上限" />
                                 <div className="drama-budget-meter">
                                     <div className="drama-budget-track">
                                         <span className={usage >= 0.9 ? "is-warn" : ""} style={progressFillStyle(budgetMicro ? Math.max(usage * 100, spent + held ? 2 : 0) : 0)} />
                                     </div>
                                     <span>
-                                        已花费 <b>{formatCredits(spent)}</b>
-                                        {held > 0 ? ` · 冻结中 ${formatCredits(held)}` : ""}
-                                        {budgetMicro ? ` / ${formatCredits(budgetMicro)}` : " · 不限预算"}
+                                        已花费 <b>¥{formatCredits(spent)}</b>
+                                        {held > 0 ? ` · 冻结中 ¥${formatCredits(held)}` : ""}
+                                        {budgetMicro ? ` / ¥${formatCredits(budgetMicro)}` : " · 不限预算"}
                                     </span>
                                 </div>
                                 {production.canvasSpentMicrocredits > 0 ? (

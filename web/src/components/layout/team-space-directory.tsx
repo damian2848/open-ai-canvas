@@ -4,8 +4,9 @@ import { Alert, Button, Input, type InputRef } from "antd";
 import { ArrowUpRight, Building2, Check, Layers2, Plus, Search, UserRound, UsersRound, Wallet } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { formatRmbBalance } from "@/constant/credits";
 import { useSpaceCreditOverview } from "@/hooks/use-space-credit-overview";
-import { teamCredits, teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
+import { teamIdFromPath, teamKeys } from "@/lib/team-query-keys";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { listTeams, type SpaceCreditOverview, type TeamSpaceCredit } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
@@ -58,10 +59,8 @@ function SpaceRows({ spaces, personalBalance, filter = "", activeId, onChoose }:
                             {current ? <Check className="size-4 shrink-0" aria-label="当前空间" /> : null}
                             {space.availableMicrocredits !== undefined ? (
                                 <span className="space-directory-amount">
-                                    <strong>
-                                        {teamCredits(space.availableMicrocredits)} <small>积分</small>
-                                    </strong>
-                                    {space.poolAvailableMicrocredits !== undefined ? <small>公共待分配 {teamCredits(space.poolAvailableMicrocredits)}</small> : null}
+                                    <strong>{formatRmbBalance(space.availableMicrocredits)}</strong>
+                                    {space.poolAvailableMicrocredits !== undefined ? <small>公共待分配 {formatRmbBalance(space.poolAvailableMicrocredits)}</small> : null}
                                 </span>
                             ) : null}
                         </button>
@@ -118,7 +117,7 @@ export function TeamSpaceDirectoryHost({ userId }: { userId: string }) {
         >
             <div className="space-directory">
                 <Input ref={searchRef} allowClear prefix={<Search className="size-4 text-muted-foreground" aria-hidden />} aria-label="搜索空间" placeholder="搜索个人空间、公司或小组" value={search} onChange={(event) => setSearch(event.target.value)} />
-                {creditsEnabled ? <p className="space-directory-caption">右侧为你在该空间的可用额度。公共积分须先分配给成员。</p> : null}
+                {creditsEnabled ? <p className="space-directory-caption">右侧为你在该空间的可用余额。公共余额须先分配给成员。</p> : null}
                 <div className="space-directory-scroll">
                     {query.isError ? (
                         <Alert type="error" title="空间列表读取失败" description={query.error.message} action={<Button onClick={() => void query.refetch()}>重试</Button>} />
@@ -165,28 +164,28 @@ export function PersonalSpaceCreditOverview() {
     if (!visible) return null;
     const data = overview.isError ? undefined : overview.data;
     return (
-        <section className="space-credit-home" aria-label="我的空间积分">
+        <section className="space-credit-home" aria-label="我的空间余额">
             <header>
                 <div>
                     <h2>
                         <Layers2 className="size-4" aria-hidden />
-                        我的空间积分
+                        我的空间余额
                     </h2>
-                    <p>每个空间单独扣费，公共待分配积分由所有者划拨。</p>
+                    <p>每个空间单独扣费，公共待分配余额由所有者划拨。</p>
                 </div>
                 <Link to="/teams">
                     管理空间 <ArrowUpRight className="size-3.5" aria-hidden />
                 </Link>
             </header>
             {overview.isError ? (
-                <Alert type="error" title="积分读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />
+                <Alert type="error" title="余额读取失败" description={overview.error.message} action={<Button onClick={() => void overview.refetch()}>重试</Button>} />
             ) : data ? (
                 <div className="space-credit-home-list">
                     <SpaceRows spaces={creditRows(data)} personalBalance={data.personal.availableMicrocredits} onChoose={(id) => (id ? navigate(`/teams/${encodeURIComponent(id)}/wallet`) : openWorkspaceWallet())} />
                 </div>
             ) : (
                 <p className="space-directory-empty" role="status">
-                    正在读取积分…
+                    正在读取余额…
                 </p>
             )}
         </section>

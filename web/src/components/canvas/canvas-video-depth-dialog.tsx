@@ -38,7 +38,7 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
                 if (!controller.signal.aborted) setQuote(next);
             })
             .catch((error: unknown) => {
-                if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : "无法获取积分报价");
+                if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : "无法获取费用报价");
             });
         return () => controller.abort();
     }, [creditsEnabled, quoteRequest]);
@@ -55,7 +55,7 @@ function DepthEditor({ node, config, onClose, onConfirm }: Props) {
             onOk={() => ready && onConfirm({ model })}
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-between gap-3">
-                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled ? (quote ? modelQuoteDescription(quote) : quoteError || (quoteRequest ? "正在计算积分…" : "源视频时长未知，无法报价")) : ""}</span>
+                    <span className="text-left text-xs text-muted-foreground">{creditsEnabled ? (quote ? modelQuoteDescription(quote) : quoteError || (quoteRequest ? "正在计算费用…" : "源视频时长未知，无法报价")) : ""}</span>
                     <div className="flex shrink-0 gap-2">
                         <CancelBtn />
                         <OkBtn />

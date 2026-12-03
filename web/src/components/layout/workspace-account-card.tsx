@@ -2,7 +2,7 @@ import { Button } from "antd";
 import { BookOpen, ChevronRight, Coins, Gift, KeyRound, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { currentLocale } from "@/i18n";
+import { formatRmbBalance } from "@/constant/credits";
 import { useWalletBalance } from "@/hooks/use-wallet-balance";
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { useUserStore } from "@/stores/use-user-store";
@@ -21,7 +21,7 @@ export function WorkspaceAccountCard({ onWallet, onNavigate }: { onWallet: () =>
     if (!user) return null;
     const name = user.displayName || user.username;
     const accountLabel = user.email || `@${user.username}`;
-    const formatCompact = (value: number) => (value / 1_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
+    const formatCompact = (value: number) => formatRmbBalance(value);
     const balance = availableMicrocredits === null ? null : formatCompact(availableMicrocredits);
     const loadingBalance = balance === null && refreshing;
     const poolParts: string[] = [];

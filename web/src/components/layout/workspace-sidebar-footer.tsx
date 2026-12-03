@@ -18,7 +18,7 @@ import { logout } from "@/services/api/auth";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useUserStore, type LocalUser } from "@/stores/use-user-store";
 import { useTranslation } from "react-i18next";
-import { currentLocale } from "@/i18n";
+import { formatRmbBalance } from "@/constant/credits";
 
 type WorkspaceSidebarFooterProps = {
     expandedClassName: string;
@@ -40,7 +40,7 @@ export function WorkspaceSidebarFooter({ expandedClassName, collapsedClassName, 
     const { availableMicrocredits } = useWalletBalance(user?.id, creditsEnabled);
     const balance = availableMicrocredits === null
         ? "--"
-        : (availableMicrocredits / 1_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
+        : formatRmbBalance(availableMicrocredits);
 
     const handleLogout = async () => {
         try {

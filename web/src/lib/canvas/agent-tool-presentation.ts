@@ -294,7 +294,7 @@ export function agentPageReceiptLines(tool: string, detail: unknown): string[] {
         const consumed = typeof result.consumedMicrocredits === "number" ? result.consumedMicrocredits / 1_000_000 : undefined;
         const refunded = typeof result.refundedMicrocredits === "number" ? result.refundedMicrocredits / 1_000_000 : undefined;
         lines.push(`读取了 ${result.total ?? result.entries.length} 条消费与退款记录`);
-        if (consumed !== undefined) lines.push(`消费 ${consumed.toFixed(6)} 积分${refunded ? `，退款 ${refunded.toFixed(6)} 积分` : ""}`);
+        if (consumed !== undefined) lines.push(`消费 ¥${consumed.toFixed(6)}${refunded ? `，退款 ¥${refunded.toFixed(6)}` : ""}`);
         if (result.truncated === true) lines.push("记录较多，只展示最近 200 条");
     }
     if (result.pages) lines.push(`可以进入 ${Object.keys(record(result.pages)).length} 个页面`);

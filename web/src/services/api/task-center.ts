@@ -151,8 +151,8 @@ export async function createGenerationTask(input: CreateTaskInput) {
         const session = captureUserSession();
         const quote = await http.post<{ maxChargeMicrocredits: number }>("/tasks/quote", input);
         assertCurrentUserSession(session);
-        if (!Number.isSafeInteger(quote.maxChargeMicrocredits) || quote.maxChargeMicrocredits < 0) throw new Error("未取得有效的积分报价");
-        if (!window.confirm(`本次生成将从你的团队额度中扣除最多 ${quote.maxChargeMicrocredits / 1_000_000} 积分，继续生成？`)) throw new DOMException("已取消生成", "AbortError");
+        if (!Number.isSafeInteger(quote.maxChargeMicrocredits) || quote.maxChargeMicrocredits < 0) throw new Error("未取得有效的费用报价");
+        if (!window.confirm(`本次生成将从你的团队额度中扣除最多 ¥${quote.maxChargeMicrocredits / 1_000_000}，继续生成？`)) throw new DOMException("已取消生成", "AbortError");
         const metadata = input.input?.metadata as { clientOperationId?: string; messageId?: string } | undefined;
         input = { ...input, maxChargeMicrocredits: quote.maxChargeMicrocredits, idempotencyKey: input.idempotencyKey || metadata?.clientOperationId || metadata?.messageId || createClientUUID() };
     }

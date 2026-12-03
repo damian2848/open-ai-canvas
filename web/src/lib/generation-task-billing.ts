@@ -20,7 +20,7 @@ export function taskBillingDisplay(billing: TaskBilling): TaskBillingDisplay {
             return {
                 amount: formatCredits(billing.chargedMicrocredits ?? 0),
                 note: "已结算",
-                refundNote: billing.refundedMicrocredits > 0 ? `退回 ${formatCredits(billing.refundedMicrocredits)}` : "",
+                refundNote: billing.refundedMicrocredits > 0 ? `退回 ¥${formatCredits(billing.refundedMicrocredits)}` : "",
                 tone: "settled",
             };
         case "refunded":
@@ -32,9 +32,9 @@ export function taskBillingDisplay(billing: TaskBilling): TaskBillingDisplay {
     }
 }
 
-/** 单行计费文案，例如“已结算 0.6 积分 · 退回 0.4”“冻结 1 积分”。 */
+/** 单行计费文案，例如“已结算 ¥0.6 · 退回 ¥0.4”“冻结 ¥1”。 */
 export function taskBillingLabel(billing: TaskBilling) {
     const display = taskBillingDisplay(billing);
-    const label = `${display.note} ${display.amount} 积分`;
+    const label = `${display.note} ¥${display.amount}`;
     return display.refundNote ? `${label} · ${display.refundNote}` : label;
 }

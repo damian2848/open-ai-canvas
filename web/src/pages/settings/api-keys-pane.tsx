@@ -294,7 +294,7 @@ export function ApiKeysPane() {
                     </div>
                 </div>
                 <p className="mb-3 text-xs text-muted-foreground">
-                    出于安全隔离考虑，API Key 仅允许访问账号积分只读查询、模型目录与报价、工作台与通用生成任务、素材上传与成品下载及画布只读查询接口；无法管理 API Key、修改账号密码或访问后台管理接口。
+                    出于安全隔离考虑，API Key 仅允许访问账号余额只读查询、模型目录与报价、工作台与通用生成任务、素材上传与成品下载及画布只读查询接口；无法管理 API Key、修改账号密码或访问后台管理接口。
                 </p>
                 <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100">{quickStartCode}</pre>
             </div>

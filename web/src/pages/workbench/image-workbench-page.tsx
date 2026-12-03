@@ -1370,9 +1370,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const estimateLabel = !creditsEnabled
         ? ""
         : estimate.credits !== null
-          ? `${estimate.estimated || estimate.tone !== "quote" ? "预估" : "预计"} ${estimate.credits.toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 积分`
+          ? `${estimate.estimated || estimate.tone !== "quote" ? "预估" : "预计"} ¥${estimate.credits.toLocaleString("zh-CN", { maximumFractionDigits: 6 })}`
           : estimate.tone === "loading"
-            ? "正在计算积分"
+            ? "正在计算费用"
             : estimate.tone === "usage"
               ? "按实际用量结算"
               : "报价暂不可用";

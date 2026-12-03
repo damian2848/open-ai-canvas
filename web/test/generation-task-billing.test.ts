@@ -10,18 +10,18 @@ const hold = { amountMicrocredits: 1_000_000, reservedMicrocredits: 1_000_000, r
 describe("task billing display", () => {
     test("settled shows the charged amount, not the hold, with the difference refund", () => {
         const billing: Billing = { ...hold, status: "settled", chargedMicrocredits: 600_000, refundedMicrocredits: 400_000 };
-        expect(taskBillingDisplay(billing)).toEqual({ amount: "0.6", note: "已结算", refundNote: "退回 0.4", tone: "settled" });
-        expect(taskBillingLabel(billing)).toBe("已结算 0.6 积分 · 退回 0.4");
+        expect(taskBillingDisplay(billing)).toEqual({ amount: "0.6", note: "已结算", refundNote: "退回 ¥0.4", tone: "settled" });
+        expect(taskBillingLabel(billing)).toBe("已结算 ¥0.6 · 退回 ¥0.4");
     });
 
     test("settled without a refund has no refund note", () => {
         const billing: Billing = { ...hold, status: "settled", chargedMicrocredits: 1_000_000 };
-        expect(taskBillingLabel(billing)).toBe("已结算 1 积分");
+        expect(taskBillingLabel(billing)).toBe("已结算 ¥1");
     });
 
     test("reserved and running show the hold as frozen", () => {
         for (const status of ["reserved", "running"] as const) {
-            expect(taskBillingLabel({ ...hold, status })).toBe("冻结 1 积分");
+            expect(taskBillingLabel({ ...hold, status })).toBe("冻结 ¥1");
         }
     });
 

@@ -730,7 +730,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                                 <span>预算上限</span>
                                 <small>留空或 0 为不限，达到后自动暂停</small>
                             </div>
-                            <InputNumber className="!w-full" min={0} precision={0} value={budgetCredits} onChange={(value) => setBudgetCredits(value ?? 0)} suffix="积分" aria-label="预算上限" />
+                            <InputNumber className="!w-full" min={0} precision={0} value={budgetCredits} onChange={(value) => setBudgetCredits(value ?? 0)} prefix="¥" suffix="元" aria-label="预算上限" />
                         </div>
                         {unavailableCapabilities.length ? (
                             <p className="flex items-start gap-2 text-[var(--fs-tiny)] leading-5 text-[var(--status-error)]">
@@ -755,15 +755,15 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                                 <b>{estimate ? formatCount(estimate.shots) : "—"}</b>
                                 <span>镜头</span>
                             </div>
-                            <div title={estimate?.priced ? `预计积分 ${formatCredits(estimate.minMicrocredits)}–${formatCredits(estimate.maxMicrocredits)}` : undefined}>
-                                <b className="is-wrap">{estimate?.priced ? `${formatCredits(estimate.minMicrocredits)}–${formatCredits(estimate.maxMicrocredits)}` : "—"}</b>
-                                <span>预计积分</span>
+                            <div title={estimate?.priced ? `预计费用 ¥${formatCredits(estimate.minMicrocredits)}–¥${formatCredits(estimate.maxMicrocredits)}` : undefined}>
+                                <b className="is-wrap">{estimate?.priced ? `¥${formatCredits(estimate.minMicrocredits)}–¥${formatCredits(estimate.maxMicrocredits)}` : "—"}</b>
+                                <span>预计费用</span>
                             </div>
                         </div>
                         {mediaMode === "manual" ? (
                             <div className="text-[var(--fs-tiny)] text-foreground/50">开工只消耗文本模型费用；剧本、设定与段提示词确认后，再逐集生成参考图与视频</div>
                         ) : reviewMode === "sample" && estimate?.priced ? (
-                            <div className="text-[var(--fs-tiny)] text-foreground/50">先做第 1 集样片，约 {formatCredits(estimate.sampleMicrocredits)} 积分，确认后再跑全剧</div>
+                            <div className="text-[var(--fs-tiny)] text-foreground/50">先做第 1 集样片，约 ¥{formatCredits(estimate.sampleMicrocredits)}，确认后再跑全剧</div>
                         ) : null}
                         {estimate?.note ? <div className="text-[var(--fs-micro)] text-foreground/40">{estimate.note}</div> : null}
                         {!selectedIndexes.length ? <div className="text-[var(--fs-tiny)] text-[var(--status-error)]">请至少选择 1 章</div> : null}

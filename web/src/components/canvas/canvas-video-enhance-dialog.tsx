@@ -106,7 +106,7 @@ function EnhanceEditor({ node, config, onClose, onConfirm }: Props) {
             footer={(_, { OkBtn, CancelBtn }) => (
                 <div className="flex items-center justify-between gap-3">
                     <span className="min-w-0 text-left text-xs text-muted-foreground" title={quote?.billingMode === "per_second" ? "按源视频时长预扣，完成后按实际输出时长结算，多退少补" : undefined}>
-                        {quoteText || (creditsEnabled && ready ? "正在计算积分…" : "")}
+                        {quoteText || (creditsEnabled && ready ? "正在计算费用…" : "")}
                     </span>
                     <div className="flex shrink-0 gap-2">
                         <CancelBtn />

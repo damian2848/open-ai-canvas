@@ -459,7 +459,7 @@ function SchemesWorkspace({ onClose, current, canEditGrouping, onApply, userId }
 }
 
 function SchemeSummary({ snapshot: { settings, budgetMicrocredits }, platform }: { snapshot: DramaSettingsSnapshot; platform: boolean }) {
-    const budget = budgetMicrocredits === 0 ? "不限" : `${(budgetMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 })} 积分`;
+    const budget = budgetMicrocredits === 0 ? "不限" : `¥${(budgetMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 })}`;
     return (
         <dl className="drama-schemes-summary">
             <div>

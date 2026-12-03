@@ -7,7 +7,6 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control/segment
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { promptHasPhrase, togglePromptPhrase } from "@/lib/prompt-phrases";
-import { CreditStar } from "@/components/ui/credit-star";
 import { RollingCreditAmount } from "@/components/rolling-credit-text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -2688,10 +2687,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             {estimate === null ? (
                                 <strong className="is-pending">待报价</strong>
                             ) : (
-                                <strong title={`预估消耗 ${new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(estimate)} 积分`}>
-                                    <CreditStar />
+                                <strong title={`预估消耗 ¥${new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(estimate)}`}>
+                                    <span>¥</span>
                                     <RollingCreditAmount value={estimate} maximumFractionDigits={3} />
-                                    <span>积分</span>
                                 </strong>
                             )}
                             <span>
@@ -2783,7 +2781,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                 </label>
                 <div className="commerce-confirm-footer">
                     <span>
-                        预估消耗 <strong>{estimate === null ? new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(agentEstimate) : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(estimate)}</strong> 积分
+                        预估消耗 <strong>¥{estimate === null ? new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(agentEstimate) : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(estimate)}</strong>
                         {estimate === null ? "起 · 图片费用按识别屏数另行报价" : ""}
                     </span>
                     <Button onClick={() => setConfirmOpen(false)}>取消</Button>

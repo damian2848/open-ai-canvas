@@ -129,7 +129,7 @@ export const TUTORIAL_TROUBLESHOOTING_ITEMS: Array<{ title: string; text: string
         text: "请先调用 GET /api/model-catalog 获取当前站点实际启用的 channelId 与 modelKey，并核对「参数与说明」里的取值范围。注意 POST /api/workbench/tasks 会严格校验 JSON 字段名，不接受未定义字段。",
     },
     {
-        title: "积分不足或触发频率限制（429）",
+        title: "余额不足或触发频率限制（429）",
         text: "提交任务前可先调用 GET /api/wallet 查询当前余额，并用 POST /api/model-catalog/quote 预估费用（不扣费）。遇到 429 请降低提交并发并按 Retry-After 退避重试。",
     },
     {
@@ -453,7 +453,7 @@ function buildWorkbenchParameters(
                 required: false,
                 defaultValue: defaultVal !== undefined ? String(defaultVal) : "-",
                 range: formatCatalogParamRange(p),
-                description: `${p.label || p.name}${p.pricing ? "（影响积分计费）" : ""}。`,
+                description: `${p.label || p.name}${p.pricing ? "（影响计费）" : ""}。`,
             });
         }
     } else if (kind === "image") {
@@ -570,7 +570,7 @@ export function buildStudioTutorials(opts: {
         {
             kind: "success",
             label: "提交：",
-            text: "POST /api/workbench/tasks 会立即校验余额、冻结预估积分并返回任务对象，请保存 data.id 用于后续查询。",
+            text: "POST /api/workbench/tasks 会立即校验余额、冻结预估费用并返回任务对象，请保存 data.id 用于后续查询。",
         },
         {
             kind: "warn",
@@ -595,7 +595,7 @@ export function buildStudioTutorials(opts: {
         {
             kind: "success",
             label: "计费：",
-            text: "按当前站点配置的渠道价格结算；正式提交前可调用 POST /api/model-catalog/quote 免费预估积分消耗。",
+            text: "按当前站点配置的渠道价格结算；正式提交前可调用 POST /api/model-catalog/quote 免费预估费用。",
         },
     ];
 
@@ -908,7 +908,7 @@ export function buildStudioTutorials(opts: {
                     { label: "提交文生视频任务", tag: "request", code: variants.curl, variants },
                 ],
                 hints: [
-                    { kind: "success", label: "报价建议：", text: "不同分辨率与时长价格差异较大，正式提交前建议先用 POST /api/model-catalog/quote 预估所需积分。" },
+                    { kind: "success", label: "报价建议：", text: "不同分辨率与时长价格差异较大，正式提交前建议先用 POST /api/model-catalog/quote 预估所需费用。" },
                 ],
                 testCases: [
                     {
@@ -1189,7 +1189,7 @@ export function buildStudioTutorials(opts: {
         return {
             title: m.displayName !== m.modelKey ? `${m.modelKey}（${m.displayName}）` : m.modelKey,
             shortLabel: m.modelKey,
-            subtitle: `预估 ${m.modelKey} 的本次积分开销（不创建任务、不冻结或扣除积分）。`,
+            subtitle: `预估 ${m.modelKey} 的本次调用费用（不创建任务、不冻结或扣费）。`,
             modelKey: m.modelKey,
             channelId: m.channelId,
             parameters: [
@@ -1207,7 +1207,7 @@ export function buildStudioTutorials(opts: {
                 {
                     id: `quote-${m.modelKey}`,
                     title: `预估 ${m.modelKey} 费用（不扣费）`,
-                    summary: "根据当前定价策略返回预计消耗微积分",
+                    summary: "根据当前定价策略返回预计消耗金额（microcredits）",
                     method: "POST",
                     path: "/api/model-catalog/quote",
                     bodyText: JSON.stringify(payload, null, 2),
@@ -1445,14 +1445,14 @@ export function buildStudioTutorials(opts: {
             ],
         },
         {
-            title: "查询积分余额与流水",
-            shortLabel: "积分余额",
-            subtitle: "读取可用微积分余额、冻结额度与近期消费/充值记录。",
+            title: "查询账户余额与流水",
+            shortLabel: "账户余额",
+            subtitle: "读取可用余额（microcredits）、冻结额度与近期消费/充值记录。",
             codeBlocks: [
                 { label: "查询钱包余额", tag: "wallet", code: walletVariants.curl, variants: walletVariants },
             ],
             hints: [
-                { kind: "warn", label: "单位换算：", text: "积分账本以微积分（microcredits）存储，1 积分 = 1,000,000 微积分（¥1 = 1 积分）。" },
+                { kind: "warn", label: "单位换算：", text: "钱包账本以最小单位（microcredits）存储，1 元 = 1,000,000 microcredits（即界面显示的 ¥1.00）。" },
             ],
             testCases: [
                 {
@@ -1574,7 +1574,7 @@ export function buildStudioTutorials(opts: {
             endpointPath: "/api/model-catalog/quote",
             method: "POST",
             badge: "sync",
-            description: "按目标模型与尺寸/时长参数预估积分消耗；不创建任务、不冻结也不扣除积分。",
+            description: "按目标模型与尺寸/时长参数预估费用；不创建任务、不冻结也不扣费。",
             steps: modelQuoteSteps,
         },
         {
@@ -1723,11 +1723,11 @@ export function buildStudioTutorials(opts: {
             key: "auth_and_wallet",
             category: "workspace",
             mode: "api",
-            name: "身份校验与积分余额",
+            name: "身份校验与账户余额",
             endpointPath: "/api/wallet",
             method: "GET",
             badge: "sync",
-            description: "验证 API Key 归属账号并查询实时积分余额、冻结额度与流水明细。",
+            description: "验证 API Key 归属账号并查询实时余额、冻结额度与流水明细。",
             steps: authWalletSteps,
         },
         {

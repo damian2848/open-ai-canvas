@@ -130,16 +130,16 @@ test("income sits before expenses, paginates separately and ignores late respons
     const modal = await renderWallet();
     try {
         const labels = [...document.querySelectorAll('[role="tab"]')].map((item) => item.textContent);
-        expect(labels.indexOf("充值记录") + 1).toBe(labels.indexOf("积分消耗历史"));
+        expect(labels.indexOf("充值记录") + 1).toBe(labels.indexOf("消费明细"));
         expect(modal.requests[0]).toMatchObject({ type: "expenses", page: 1 });
         await act(async () => modal.requests[0]!.reply([billing], 21));
-        expect(document.body.textContent).toContain("实际消耗 0.003904 积分");
+        expect(document.body.textContent).toContain("实际消耗 ¥0.003904");
         await clickButton("下一页");
         expect(modal.requests[1]).toMatchObject({ type: "expenses", page: 2 });
 
         await clickButton("充值记录");
         expect(modal.requests[2]).toMatchObject({ type: "income", page: 1 });
-        expect(document.body.textContent).not.toContain("实际消耗 0.003904 积分");
+        expect(document.body.textContent).not.toContain("实际消耗 ¥0.003904");
         await act(async () => modal.requests[2]!.reply([income], 21));
         expect(document.body.textContent).toContain("充值渠道：微信支付");
         expect(document.body.textContent).toContain("第 1 / 2 页");
@@ -153,7 +153,7 @@ test("income sits before expenses, paginates separately and ignores late respons
         expect(document.body.textContent).toContain("兑换码充值");
         expect(document.body.textContent).toContain("第 2 / 2 页");
 
-        await clickButton("积分消耗历史");
+        await clickButton("消费明细");
         expect(modal.requests[4]).toMatchObject({ type: "expenses", page: 1 });
         expect(document.body.textContent).not.toContain("兑换码充值");
         await act(async () => modal.requests[4]!.reply([]));

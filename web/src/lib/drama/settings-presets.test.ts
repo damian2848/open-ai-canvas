@@ -86,7 +86,7 @@ test("preview applies only editable differences, shows exact balances and never 
     assert.equal(rows.length, 4);
     assert.deepEqual(
         rows.find((row) => row.label === "预算上限"),
-        { label: "预算上限", before: "35.000001 积分", after: "不限预算" },
+        { label: "预算上限", before: "¥35.000001", after: "不限预算" },
     );
     assert.match(rows.find((row) => row.label === "默认文字模型")!.after, /story-v2/);
     assert.deepEqual(current, portable);

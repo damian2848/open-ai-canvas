@@ -283,7 +283,7 @@ function DramaCard({ item, onDelete }: { item: DramaListItem; onDelete: () => vo
                     <div className="drama-library-progress">
                         <span className="drama-library-progress-text">
                             <b>{stage}</b>
-                            {item.spentMicrocredits ? <span>{formatCredits(item.spentMicrocredits)} 积分</span> : null}
+                            {item.spentMicrocredits ? <span>¥{formatCredits(item.spentMicrocredits)}</span> : null}
                         </span>
                         {slots > 0 && (
                             <span className="drama-library-segments" aria-hidden>

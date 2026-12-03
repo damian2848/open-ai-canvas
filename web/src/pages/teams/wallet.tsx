@@ -38,7 +38,7 @@ export function TeamWalletPane() {
     const parsedAmount = parseTeamCreditAmount(amount);
     const transfer = useMutation({
         mutationFn: async () => {
-            if (!form || parsedAmount === undefined) throw new Error("请输入大于零且最多六位小数的积分");
+            if (!form || parsedAmount === undefined) throw new Error("请输入大于零且最多六位小数的金额");
             if ((form.action === "allocate" || form.action === "reclaim") && !form.membershipId) throw new Error("请选择团队成员");
             return transferTeamCredits(team.id, { ...form, amountMicrocredits: parsedAmount });
         },
@@ -47,7 +47,7 @@ export function TeamWalletPane() {
             await queryClient.invalidateQueries({ queryKey: prefix });
             if (team.parentId) await queryClient.invalidateQueries({ queryKey: teamKeys.space(userId, team.parentId) });
             window.dispatchEvent(new CustomEvent("wallet:updated"));
-            message.success("积分划转成功");
+            message.success("余额划转成功");
         },
         onError: (error) => message.error(error.message),
     });
@@ -64,8 +64,8 @@ export function TeamWalletPane() {
     const content = (
         <div className="space-y-5">
             <PageHeader
-                title={owner ? "团队积分" : "我的团队额度"}
-                description="公共池中的积分由所有者划拨。分给你的额度只能在当前空间消费。"
+                title={owner ? "团队余额" : "我的团队额度"}
+                description="公共池中的余额由所有者划拨。分给你的额度只能在当前空间消费。"
                 actions={
                     owner ? (
                         <>
@@ -89,8 +89,7 @@ export function TeamWalletPane() {
                     <div key={stat.label} className="rounded-xl border border-border bg-background p-5">
                         <p className="text-sm text-foreground/60">{stat.label}</p>
                         <strong className="mt-2 block text-2xl tabular-nums">
-                            {stat.value === undefined ? "—" : teamCredits(stat.value)}
-                            <span className="ml-1 text-xs font-normal">积分</span>
+                            {stat.value === undefined ? "—" : `¥${teamCredits(stat.value)}`}
                         </strong>
                     </div>
                 ))}
@@ -114,8 +113,8 @@ export function TeamWalletPane() {
                                     return member?.displayName || member?.username || entry.userId;
                                 },
                             },
-                            { title: "可用", key: "available", render: (_, entry) => teamCredits(entry.account.availableMicrocredits) },
-                            { title: "冻结", key: "reserved", render: (_, entry) => teamCredits(entry.account.reservedMicrocredits) },
+                            { title: "可用", key: "available", render: (_, entry) => `¥${teamCredits(entry.account.availableMicrocredits)}` },
+                            { title: "冻结", key: "reserved", render: (_, entry) => `¥${teamCredits(entry.account.reservedMicrocredits)}` },
                             {
                                 title: "操作",
                                 key: "actions",
@@ -154,15 +153,15 @@ export function TeamWalletPane() {
                         { title: "时间", dataIndex: "createdAt", render: (value: string) => new Date(value).toLocaleString() },
                         { title: "账户", key: "account", render: (_, entry) => ledgerAccount(entry) },
                         { title: "说明", key: "description", render: (_, entry) => (entry.type === "team_transfer" ? transferDescriptions[entry.note || ""] || "团队划转" : billingDescriptions[entry.type]) },
-                        { title: "可用变动", dataIndex: "availableDeltaMicrocredits", render: (value: number) => teamCredits(value) },
-                        { title: "冻结变动", dataIndex: "reservedDeltaMicrocredits", render: (value: number) => teamCredits(value) },
-                        { title: "变动后可用", dataIndex: "availableAfterMicrocredits", render: (value: number) => teamCredits(value) },
+                        { title: "可用变动", dataIndex: "availableDeltaMicrocredits", render: (value: number) => `${value > 0 ? "+¥" : value < 0 ? "-¥" : "¥"}${teamCredits(Math.abs(value))}` },
+                        { title: "冻结变动", dataIndex: "reservedDeltaMicrocredits", render: (value: number) => `${value > 0 ? "+¥" : value < 0 ? "-¥" : "¥"}${teamCredits(Math.abs(value))}` },
+                        { title: "变动后可用", dataIndex: "availableAfterMicrocredits", render: (value: number) => `¥${teamCredits(value)}` },
                     ]}
                 />
             </section>
             <AppModal
                 centered
-                title={form ? captions[form.action] : "积分划转"}
+                title={form ? captions[form.action] : "余额划转"}
                 open={Boolean(form)}
                 onCancel={() => {
                     if (!transfer.isPending) setForm(undefined);
@@ -186,7 +185,7 @@ export function TeamWalletPane() {
                         </label>
                     ) : null}
                     <label className="block space-y-2">
-                        <span>积分数量</span>
+                        <span>划转金额</span>
                         <Input
                             value={amount}
                             disabled={transfer.isPending}
@@ -196,7 +195,8 @@ export function TeamWalletPane() {
                                 setAmount(event.target.value);
                                 if (form) setForm({ ...form, idempotencyKey: crypto.randomUUID() });
                             }}
-                            suffix="积分"
+                            prefix="¥"
+                            suffix="元"
                         />
                     </label>
                     <p className="text-sm text-foreground/60">
@@ -206,8 +206,8 @@ export function TeamWalletPane() {
                                 : "从你的个人可用余额转入公司公共池。分配给成员后即可使用。"
                             : form?.action === "withdraw"
                               ? team.parentId
-                                  ? `小组尚未分配的积分将退回「${team.parentName}」的公共池。`
-                                  : "将公司尚未分配的积分转回你的个人钱包。"
+                                  ? `小组尚未分配的余额将退回「${team.parentName}」的公共池。`
+                                  : "将公司尚未分配的余额转回你的个人钱包。"
                               : form?.action === "allocate"
                                 ? "从团队待分配余额划拨给所选成员，成员个人钱包不会增加。"
                                 : "只回收所选成员尚未使用的可用额度，任务冻结额度保持不变。"}

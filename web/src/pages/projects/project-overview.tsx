@@ -139,11 +139,11 @@ export function ProjectOverview({
                         </span>
                     </div>
                     <div>
-                        <dt>已用积分</dt>
-                        <dd>{formatCredits(production.spentMicrocredits)}</dd>
+                        <dt>已用费用</dt>
+                        <dd>¥{formatCredits(production.spentMicrocredits)}</dd>
                         <span>
-                            {production.budgetMicrocredits ? `预算 ${formatCredits(production.budgetMicrocredits)}` : "不限预算"}
-                            {production.heldMicrocredits > 0 && ` · 冻结 ${formatCredits(production.heldMicrocredits)}`}
+                            {production.budgetMicrocredits ? `预算 ¥${formatCredits(production.budgetMicrocredits)}` : "不限预算"}
+                            {production.heldMicrocredits > 0 && ` · 冻结 ¥${formatCredits(production.heldMicrocredits)}`}
                         </span>
                     </div>
                 </dl>

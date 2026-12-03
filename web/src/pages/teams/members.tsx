@@ -50,7 +50,7 @@ export function TeamMembersPane() {
         <div className="space-y-5">
             <PageHeader
                 title="成员与邀请"
-                description="成员共享团队内容，个人账号与个人积分保持独立。"
+                description="成员共享团队内容，个人账号与个人余额保持独立。"
                 actions={
                     owner ? (
                         <Button type="primary" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>

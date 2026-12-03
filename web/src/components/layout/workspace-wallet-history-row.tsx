@@ -73,8 +73,8 @@ export function WalletHistoryRow({ entry }: { entry: WalletHistoryEntry }) {
             <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(currentLocale(), { hour12: false })}</time>
             {entry.type !== "billing" ? (
                 <b className={positive ? "is-income" : "is-consume"}>
-                    {positive ? "+" : ""}
-                    {formatCredits(entry.amountMicrocredits, 6)}
+                    {positive ? "+¥" : entry.amountMicrocredits < 0 ? "-¥" : "¥"}
+                    {formatCredits(Math.abs(entry.amountMicrocredits), 6)}
                 </b>
             ) : null}
         </article>

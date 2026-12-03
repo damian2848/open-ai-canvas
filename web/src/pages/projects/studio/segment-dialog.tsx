@@ -285,7 +285,7 @@ export function SegmentDialog({
                                 </div>
                                 <div>
                                     <dt>上次花费</dt>
-                                    <dd>{segment.videoJob ? `${formatCredits(segment.videoJob.costMicrocredits)} 积分` : "—"}</dd>
+                                    <dd>{segment.videoJob ? `¥${formatCredits(segment.videoJob.costMicrocredits)}` : "—"}</dd>
                                 </div>
                             </dl>
                             <DramaTakeList

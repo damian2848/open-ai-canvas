@@ -72,7 +72,7 @@ describe("image usage pricing", () => {
     });
     test("quote labels a reservation ceiling and includes the base image", () => {
         const label = modelQuoteDescription({ logicalModelId: "", billingMode: "image_usage", quantity: 10, amountMicrocredits: 2_350_000, estimated: true, imageUsage: { inputImages: 1, maxOutputImages: 10 } });
-        expect(label).toContain("最多冻结 2.35 积分");
+        expect(label).toContain("最多冻结 ¥2.35");
         expect(label).toContain("最多输出 10 张（含底图）");
         expect(label).toContain("退回差额");
     });

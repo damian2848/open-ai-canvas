@@ -150,7 +150,7 @@ export const zhCN = {
     batchSettings: {
         title: "批量生成设置",
         summary: "共 {{count}} 个任务（每行 1 张） · 并发上限 {{concurrency}}",
-        costNote: "确认后将提交生成任务，可能消耗积分或产生外部模型费用。",
+        costNote: "确认后将提交生成任务，可能扣除账户余额或产生外部模型费用。",
         cameraHint: "为本批次统一应用镜头、焦段和光圈设置",
         start: "开始生成 {{count}} 个任务",
     },

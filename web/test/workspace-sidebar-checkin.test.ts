@@ -49,7 +49,7 @@ describe("workspace sidebar checkin card", () => {
         expect(card).toContain('t("account.layout.checkin.claim")');
         expect(accountZh.layout.checkin.claim).toBe("立即领取");
         expect(card).toContain('{t("account.layout.checkin.offerBefore")}\n                    <em>{amount}</em>\n                    {t("account.layout.checkin.offerAfter")}');
-        expect(accountZh.layout.checkin).toMatchObject({ offerBefore: "今日", offerAfter: "积分" });
+        expect(accountZh.layout.checkin).toMatchObject({ offerBefore: "今日领", offerAfter: "元" });
         expect(card).toContain("checkinCredits()");
         expect(block).toContain("background: #fff;");
         expect(block).toContain("background: #171717;");

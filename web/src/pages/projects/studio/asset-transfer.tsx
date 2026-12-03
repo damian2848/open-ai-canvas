@@ -38,7 +38,7 @@ export function AssetPackageModal({ open, projectId, episodes, onClose }: { open
                 <header className="drama-composer-head">
                     <div className="min-w-0">
                         <strong>一键打包全部资产</strong>
-                        <span>全剧角色、场景、道具设定总会打包；剧集仅已拆解分镜的可选。导出不消耗积分。</span>
+                        <span>全剧角色、场景、道具设定总会打包；剧集仅已拆解分镜的可选。导出不产生费用。</span>
                     </div>
                     <Button type="text" icon={<X className="size-4" />} aria-label="关闭" onClick={onClose} />
                 </header>

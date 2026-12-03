@@ -30,7 +30,7 @@ export function formatDramaPresetBudget(microcredits: number) {
     const remainder = microcredits % 1_000_000;
     const whole = (microcredits - remainder) / 1_000_000;
     const fraction = String(remainder).padStart(6, "0").replace(/0+$/, "");
-    return `${whole.toLocaleString("zh-CN")}${fraction && `.${fraction}`} 积分`;
+    return `¥${whole.toLocaleString("zh-CN")}${fraction && `.${fraction}`}`;
 }
 
 function summary({ settings, budgetMicrocredits }: DramaSettingsSnapshot) {

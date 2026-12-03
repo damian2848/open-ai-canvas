@@ -10,7 +10,7 @@ import { WalletHistoryRow } from "@/components/layout/workspace-wallet-history-r
 import { usePaymentOrderFlow } from "@/components/payment/use-payment-order-flow";
 import { PaymentOrdersPanel, paymentOrdersQueryKey } from "@/components/payment/payment-orders-panel";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { formatCredits } from "@/constant/credits";
+import { formatRmb, formatRmbBalance } from "@/constant/credits";
 import { useAccountFileStorageUsage } from "@/hooks/use-account-file-storage-usage";
 import { accountFileStorageUsageQueryKey, accountStorageMeter } from "@/lib/account-storage-usage";
 import { estimatePaymentCharge, paymentOptionsFromProviders, type PaymentOption } from "@/lib/payment-options";
@@ -277,17 +277,17 @@ export function WorkspaceWalletModal({
                             {creditsEnabled ? (
                                 <div className="workspace-wallet-balance">
                                     <span>{t("shell.account.availableCredits")}</span>
-                                    <strong>{wallet ? formatCredits(available, 6) : "--"}</strong>
+                                    <strong>{wallet ? formatRmbBalance(available, 6) : "--"}</strong>
                                     <small>
                                         {hasRestrictedCredits && account
                                             ? [
-                                                  `通用 ${formatCredits(account.availableMicrocredits, 6)}`,
-                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatCredits(account.imageAvailableMicrocredits || 0, 6)}` : null,
-                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatCredits(account.videoAvailableMicrocredits || 0, 6)}` : null,
+                                                  `通用 ${formatRmb(account.availableMicrocredits, 6)}`,
+                                                  (account.imageAvailableMicrocredits || 0) > 0 ? `仅图片 ${formatRmb(account.imageAvailableMicrocredits || 0, 6)}` : null,
+                                                  (account.videoAvailableMicrocredits || 0) > 0 ? `仅视频 ${formatRmb(account.videoAvailableMicrocredits || 0, 6)}` : null,
                                               ]
                                                   .filter(Boolean)
                                                   .join(" · ")
-                                            : t("account.wallet.reserved", { amount: wallet ? formatCredits(reserved, 6) : "--" })}
+                                            : t("account.wallet.reserved", { amount: wallet ? formatRmbBalance(reserved, 6) : "--" })}
                                     </small>
                                 </div>
                             ) : null}

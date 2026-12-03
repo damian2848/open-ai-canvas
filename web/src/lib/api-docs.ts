@@ -42,7 +42,7 @@ export type ResolvedParameter = {
 };
 
 export const API_KEY_CATEGORY_LABELS: Record<string, string> = {
-    account: "账号与积分",
+    account: "账号与余额",
     models: "模型目录与报价",
     workbench: "工作台生图 / 生视频",
     tasks: "通用任务与流式读取",
@@ -413,7 +413,7 @@ export function generateCodeSnippet(options: {
 export function buildQuickStartWorkflowSnippet(origin: string, apiKey = "yck_YOUR_API_KEY", authStyle: AuthHeaderStyle = "bearer"): string {
     const base = origin.replace(/\/$/, "");
     const headerFlag = authStyle === "bearer" ? `-H "Authorization: Bearer ${apiKey}"` : `-H "X-API-Key: ${apiKey}"`;
-    return `# 1. 校验 API Key 并查看账号与积分余额
+    return `# 1. 校验 API Key 并查看账号与余额
 curl -s "${base}/api/wallet" ${headerFlag}
 
 # 2. 查看当前可用模型目录与工作台工具

@@ -137,9 +137,8 @@ export function SingleImageEditor({
             {error ? <p role="alert">{error}</p> : null}
             <footer>
                 <span>
-                    1 张 · {cost == null ? "正在计算积分" : "预计 "}
+                    1 张 · {cost == null ? "正在计算费用" : "预计 ¥"}
                     <RollingCreditAmount value={cost ?? null} />
-                    {cost == null ? null : " 积分"}
                 </span>
                 <Button
                     type="primary"
@@ -381,7 +380,7 @@ export function EcommerceResultGallery({
                                             <button type="button" key={label} disabled title={`${label}功能将在 API 接入后开放`}>
                                                 <Icon size={15} strokeWidth={1.8} />
                                                 <span>{label}</span>
-                                                <small>99 积分</small>
+                                                <small>即将开放</small>
                                             </button>
                                         ))}
                                         <div className="commerce-selected-tools-divider" />

@@ -53,7 +53,7 @@ export const navigationTools = [
     },
     {
         slug: "wallet",
-        label: "积分中心",
+        label: "钱包与充值",
         labelKey: "nav.tools.wallet",
         icon: CircleDollarSign,
         section: "工作台管理",
