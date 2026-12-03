@@ -28,6 +28,8 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import {
     buildStudioTutorials,
     buildTutorialMarkdown,
@@ -55,6 +57,7 @@ import {
     publicModelCatalogQueryKey,
 } from "@/services/api/api-keys";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { useThemeStore } from "@/stores/use-theme-store";
 
 import "./api-docs-reader.css";
 import { OpenAPIExplorer } from "./openapi-explorer";
@@ -226,6 +229,8 @@ function TutorialCodeCard({
 export default function ApiDocsPage() {
     const { message } = App.useApp();
     const brandName = useAppearanceStore((s) => s.appearance.brandName) || "影策";
+    const theme = useThemeStore((s) => s.theme);
+    const setTheme = useThemeStore((s) => s.setTheme);
     const origin = useMemo(
         () => (typeof window !== "undefined" ? window.location.origin : "https://studio.kaiyuncode.com"),
         [],
@@ -497,46 +502,42 @@ export default function ApiDocsPage() {
             {/* 顶部导航栏 */}
             <header className="yc-docs-topbar">
                 <div className="yc-docs-topbar-inner">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <Link
-                            to="/"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--docs-muted)] hover:text-[var(--docs-accent)]"
-                        >
+                    <div className="yc-docs-topbar-left">
+                        <Link to="/" className="yc-docs-back-link">
                             <ArrowLeft size={14} />
-                            返回 {brandName}
+                            <BrandLogo
+                                className="yc-docs-brand-logo"
+                                alt={brandName}
+                                fallback={<Rocket size={15} className="text-[var(--docs-accent)]" />}
+                            />
+                            <span>{brandName}</span>
                         </Link>
-                        <span className="text-[var(--docs-border)]">/</span>
-                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--docs-ink)]">
-                            <Rocket size={15} className="text-[var(--docs-accent)]" />
-                            API 接入教程
+                        <span className="yc-docs-topbar-sep">/</span>
+                        <span className="yc-docs-brand-chip">API 接入文档</span>
+                        <span className="yc-docs-meta-pill">
+                            <code>yck_</code>
+                            <span>开放 {endpointsQuery.data?.endpoints.length ?? 34} 条接口</span>
                         </span>
-                        <Tag color="green" className="m-0">
-                            前缀 yck_ · 开放 {endpointsQuery.data?.endpoints.length ?? 34} 条工作台接口
-                        </Tag>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex rounded-lg border border-[var(--docs-border)] bg-[var(--docs-surface-soft)] p-0.5 text-xs">
+                    <div className="yc-docs-topbar-right">
+                        <div className="yc-docs-view-switch" role="tablist" aria-label="文档视图">
                             <button
                                 type="button"
+                                role="tab"
+                                aria-selected={viewMode === "tutorials"}
                                 onClick={() => setViewMode("tutorials")}
-                                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition ${
-                                    viewMode === "tutorials"
-                                        ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
-                                        : "text-[var(--docs-muted)]"
-                                }`}
+                                className={viewMode === "tutorials" ? "is-active" : ""}
                             >
                                 <BookOpenText size={13} />
                                 接入教程
                             </button>
                             <button
                                 type="button"
+                                role="tab"
+                                aria-selected={viewMode === "openapi"}
                                 onClick={() => setViewMode("openapi")}
-                                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold transition ${
-                                    viewMode === "openapi"
-                                        ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
-                                        : "text-[var(--docs-muted)]"
-                                }`}
+                                className={viewMode === "openapi" ? "is-active" : ""}
                             >
                                 <Braces size={13} />
                                 完整 OpenAPI ({openAPIPathCount})
@@ -553,6 +554,12 @@ export default function ApiDocsPage() {
                                 JSON
                             </Button>
                         </a>
+                        <AnimatedThemeToggler
+                            className="yc-docs-icon-btn"
+                            theme={theme}
+                            onThemeChange={setTheme}
+                            aria-label="切换浅色 / 深色主题"
+                        />
                         <Link to="/settings?section=api-keys">
                             <Button type="primary" size="small" icon={<KeyRound size={13} />}>
                                 获取 API Key
@@ -563,17 +570,17 @@ export default function ApiDocsPage() {
             </header>
 
             <main className="yc-docs-main">
-                {/* Masthead（完整继承 KaiyunCode 开发者中心头图与 Base URL 卡片） */}
+                {/* 页面头图与 Base URL 卡片 */}
                 <section className="yc-docs-masthead">
                     <div className="yc-docs-masthead-top">
                         <div className="yc-docs-masthead-copy">
                             <span className="yc-docs-masthead-kicker">
-                                <Rocket size={14} aria-hidden />
-                                开发者中心 / DOCUMENTATION
+                                <Rocket size={13} aria-hidden />
+                                {brandName} · DEVELOPER DOCS
                             </span>
-                            <h1>从第一个请求开始。</h1>
+                            <h1>API 接入与调试指南</h1>
                             <p>
-                                选择能力与模型，获取实时匹配当前站点的可运行示例，在此完成参数核对、在线调试与异步轮询；同时保留開運中转标准 OpenAI / Claude / Gemini 协议与客户端配置速查。
+                                选择能力与模型，获取实时匹配当前站点的可运行示例，在此完成参数核对、在线调试与异步轮询；同时提供開運中转标准 OpenAI / Claude / Gemini 协议与客户端配置速查。
                             </p>
                         </div>
 
@@ -676,7 +683,7 @@ export default function ApiDocsPage() {
                                                     </span>
                                                 ) : null}
                                             </span>
-                                            <ChevronRight size={14} className="shrink-0 opacity-60" />
+                                            <ChevronRight size={14} className="yc-docs-nav-chevron shrink-0 opacity-60" />
                                         </button>
                                     );
                                 })}
@@ -705,7 +712,7 @@ export default function ApiDocsPage() {
                                                         </span>
                                                     ) : null}
                                                 </span>
-                                                <ChevronRight size={14} className="shrink-0 opacity-60" />
+                                                <ChevronRight size={14} className="yc-docs-nav-chevron shrink-0 opacity-60" />
                                             </button>
                                         );
                                     })}
@@ -755,7 +762,7 @@ export default function ApiDocsPage() {
                                             href="https://kaiyuncode.com/docs"
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--docs-accent)]"
+                                            className="yc-docs-ext-link"
                                         >
                                             前往開運中转完整文档
                                             <ExternalLink size={12} />
@@ -922,7 +929,7 @@ export default function ApiDocsPage() {
                                         </p>
                                     </div>
 
-                                    <div className="grid gap-4 rounded-xl border border-[var(--docs-border)] bg-[var(--docs-surface-soft)] p-4">
+                                    <div className="yc-docs-playground-card">
                                         {testCases.length > 1 ? (
                                             <div className="flex flex-wrap gap-2">
                                                 {testCases.map((tc, idx) => (
@@ -974,7 +981,7 @@ export default function ApiDocsPage() {
                                                 <label className="text-xs font-semibold text-[var(--docs-muted)]">
                                                     选择本地文件（字段名：{activeTestCase.multipartFieldName || "file"}）
                                                 </label>
-                                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--docs-border)] bg-[var(--docs-surface)] px-4 py-3 text-xs font-medium text-[var(--docs-ink)] hover:border-[var(--docs-accent)]">
+                                                <label className="yc-docs-upload-dropzone">
                                                     <Upload size={14} className="text-[var(--docs-accent)]" />
                                                     <span>{uploadFile ? `${uploadFile.name} (${Math.round(uploadFile.size / 1024)} KB)` : "点击选择图片或视频文件"}</span>
                                                     <input

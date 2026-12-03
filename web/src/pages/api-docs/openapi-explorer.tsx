@@ -39,16 +39,17 @@ type OpenAPIExplorerProps = {
 function methodBadgeClass(method: string) {
     switch (method.toUpperCase()) {
         case "GET":
-            return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+            return "yc-docs-method is-get";
         case "POST":
-            return "bg-sky-500/15 text-sky-700 dark:text-sky-300";
+            return "yc-docs-method is-post";
         case "PUT":
+            return "yc-docs-method is-put";
         case "PATCH":
-            return "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+            return "yc-docs-method is-patch";
         case "DELETE":
-            return "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+            return "yc-docs-method is-delete";
         default:
-            return "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300";
+            return "yc-docs-method is-other";
     }
 }
 
@@ -233,19 +234,15 @@ export function OpenAPIExplorer({
     return (
         <div className="yc-docs-stage">
             <aside className="yc-docs-sidebar">
-                <div className="grid gap-3 rounded-xl border border-[var(--docs-border)] bg-[var(--docs-surface)] p-3">
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--docs-surface-soft)] p-1 text-xs">
+                <div className="grid gap-3">
+                    <div className="yc-docs-view-switch grid grid-cols-2">
                         <button
                             type="button"
                             onClick={() => {
                                 setScopeMode("apikey");
                                 setSelectedCategory("all");
                             }}
-                            className={`rounded-md px-2 py-1.5 font-semibold transition ${
-                                scopeMode === "apikey"
-                                    ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
-                                    : "text-[var(--docs-muted)]"
-                            }`}
+                            className={`justify-center ${scopeMode === "apikey" ? "is-active" : ""}`}
                         >
                             API Key ({parsedEndpoints.filter((e) => e.apiKeyAllowed).length})
                         </button>
@@ -255,11 +252,7 @@ export function OpenAPIExplorer({
                                 setScopeMode("all");
                                 setSelectedCategory("all");
                             }}
-                            className={`rounded-md px-2 py-1.5 font-semibold transition ${
-                                scopeMode === "all"
-                                    ? "bg-[var(--docs-surface)] text-[var(--docs-accent)] shadow-xs"
-                                    : "text-[var(--docs-muted)]"
-                            }`}
+                            className={`justify-center ${scopeMode === "all" ? "is-active" : ""}`}
                         >
                             全部 ({parsedEndpoints.length})
                         </button>
@@ -465,7 +458,7 @@ export function OpenAPIExplorer({
                             <pre className="yc-docs-code-pre">{codeSnippet}</pre>
                         </div>
 
-                        <div className="grid gap-3 rounded-xl border border-[var(--docs-border)] bg-[var(--docs-surface-soft)] p-4">
+                        <div className="yc-docs-playground-card">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <strong className="text-sm">在线调试（OpenAPI）</strong>
                                 <div className="flex flex-wrap items-center gap-2">
