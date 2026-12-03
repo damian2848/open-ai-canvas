@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Select, Tag } from "antd";
-import { ArrowRight, Building2, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Building2, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { Link, Outlet, useNavigate, useParams, useSearchParams } from "react-router";
 import { WorkspacePage, PageHeader } from "@/components/layout/workspace-page";
 import { openTeamInvitations } from "@/components/layout/team-invitation-center";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
-import { createTeam, createTeamGroup, getTeam, listTeams } from "@/services/api/teams";
+import { createTeam, createTeamGroup, getTeam, listTeams, type TeamSummary } from "@/services/api/teams";
 import { ApiError } from "@/services/api/request";
 import { useUserStore } from "@/stores/use-user-store";
+import { DeleteTeamModal } from "./delete-team-modal";
 
 export function TeamQueryError({ error, retry }: { error: Error; retry: () => unknown }) {
     return <Alert type="error" showIcon title="读取失败" description={error.message} action={<Button onClick={() => void retry()}>重试</Button>} />;
@@ -28,6 +29,7 @@ export default function TeamsPage() {
     const owned = roots.filter((team) => team.role === "owner");
     const canCreateHere = !parentId || owned.some((team) => team.id === parentId);
     const [name, setName] = useState("");
+    const [deleteTarget, setDeleteTarget] = useState<TeamSummary | null>(null);
     const openCreate = (parent?: string) => {
         setName("");
         setParams(parent ? { create: "1", parent } : { create: "1" });
@@ -82,23 +84,43 @@ export default function TeamsPage() {
                                     {teams.data
                                         ?.filter((group) => group.parentId === team.id)
                                         .map((group) => (
-                                            <li key={group.id}>
-                                                <Link className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-hover" to={`/teams/${encodeURIComponent(group.id)}`}>
+                                            <li key={group.id} className="flex items-center gap-1">
+                                                <Link className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-surface-hover" to={`/teams/${encodeURIComponent(group.id)}`}>
                                                     <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                                                     <span className="truncate">{group.name}</span>
                                                 </Link>
+                                                {group.role === "owner" ? (
+                                                    <Button
+                                                        type="text"
+                                                        danger
+                                                        size="small"
+                                                        icon={<Trash2 className="size-3.5" />}
+                                                        aria-label={`删除小组 ${group.name}`}
+                                                        onClick={() => setDeleteTarget(group)}
+                                                    />
+                                                ) : null}
                                             </li>
                                         ))}
                                 </ul>
                                 {team.role === "owner" ? (
-                                    <Button type="text" size="small" className="mt-2" icon={<Plus className="size-3.5" />} onClick={() => openCreate(team.id)}>
-                                        创建小组
-                                    </Button>
+                                    <div className="mt-2 flex items-center justify-between gap-2">
+                                        <Button type="text" size="small" icon={<Plus className="size-3.5" />} onClick={() => openCreate(team.id)}>
+                                            创建小组
+                                        </Button>
+                                        <Button type="text" danger size="small" icon={<Trash2 className="size-3.5" />} onClick={() => setDeleteTarget(team)}>
+                                            删除空间
+                                        </Button>
+                                    </div>
                                 ) : null}
                             </section>
                         ))}
                 </div>
             </div>
+            <DeleteTeamModal
+                team={deleteTarget}
+                childGroupCount={deleteTarget && !deleteTarget.parentId ? (teams.data?.filter((item) => item.parentId === deleteTarget.id).length ?? 0) : 0}
+                onClose={() => setDeleteTarget(null)}
+            />
             <AppModal
                 centered
                 title={parentId ? "创建小组" : "创建空间"}

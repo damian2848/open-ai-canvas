@@ -255,6 +255,59 @@ func (r *Repository) ReclaimDepartingTeamMember(teamID, membershipID, actorID st
 	return r.reclaimTeamMemberAvailable(teamID, membershipID, actorID, "member_leave", "")
 }
 
+// Called inside the team-deletion transaction while the team (and parent company, if any) is locked.
+// Reclaims all member available balances into the team pool, then returns the pool balance to the
+// parent company pool (for a group) or the owner's personal wallet (for a company).
+func (r *Repository) ReturnTeamCreditsOnDelete(team *model.Team, actorID string) (int64, error) {
+	var memberAccounts []model.CreditAccount
+	if err := r.db.Where("team_id = ? AND kind = ? AND available_microcredits > 0", team.ID, model.CreditAccountTeamMember).Order("id").Find(&memberAccounts).Error; err != nil {
+		return 0, err
+	}
+	for _, account := range memberAccounts {
+		if err := r.reclaimTeamMemberAvailable(team.ID, account.MembershipID, actorID, "team_delete_reclaim", ""); err != nil {
+			return 0, err
+		}
+	}
+	pool, err := r.CreditAccountByID(model.TeamPoolCreditAccountID(team.ID))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if pool.AvailableMicrocredits <= 0 {
+		return 0, nil
+	}
+	var targetID, operation string
+	if team.ParentID != "" {
+		targetID = model.TeamPoolCreditAccountID(team.ParentID)
+		operation = "group_delete_withdraw"
+	} else {
+		if _, err := r.CreditAccount(team.OwnerUserID); err != nil {
+			return 0, err
+		}
+		targetID = model.PersonalCreditAccountID(team.OwnerUserID)
+		operation = "team_delete_withdraw"
+	}
+	amount := pool.AvailableMicrocredits
+	id := newRepositoryID()
+	_, err = r.transferTeamCredits(model.CreditTransfer{
+		ID:                 id,
+		TeamID:             team.ID,
+		ActorUserID:        actorID,
+		Operation:          operation,
+		SourceAccountID:    pool.ID,
+		TargetAccountID:    targetID,
+		AmountMicrocredits: amount,
+		IdempotencyKey:     "system:" + id,
+		RequestHash:        id,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return amount, nil
+}
+
 func (r *Repository) reclaimTeamMemberAvailable(teamID, membershipID, actorID, operation, billingOrderID string) error {
 	account, err := r.CreditAccountByID(model.TeamMemberCreditAccountID(membershipID))
 	if err != nil {

@@ -201,3 +201,57 @@ func (r *Repository) ResolveTeamInvitation(id, status string, now time.Time) err
 	}
 	return nil
 }
+
+func (r *Repository) HasActiveChildTeams(parentID string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Team{}).Where("parent_id = ? AND status = ?", parentID, model.TeamActive).Count(&count).Error
+	return count > 0, err
+}
+
+func (r *Repository) HasPendingTeamBilling(teamID string) (bool, error) {
+	var reservedAccounts int64
+	if err := r.db.Model(&model.CreditAccount{}).Where("team_id = ? AND reserved_microcredits > 0", teamID).Count(&reservedAccounts).Error; err != nil {
+		return false, err
+	}
+	if reservedAccounts > 0 {
+		return true, nil
+	}
+	var openOrders int64
+	err := r.db.Model(&model.BillingOrder{}).
+		Where("team_id = ? AND status IN ?", teamID, []model.BillingStatus{model.BillingStatusReserved, model.BillingStatusRunning, model.BillingStatusUncertain}).
+		Count(&openOrders).Error
+	return openOrders > 0, err
+}
+
+func (r *Repository) HasActiveTeamTasks(teamID string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Task{}).
+		Where("user_id = ? AND status IN ?", model.TeamContentKey(teamID), []model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning, model.TaskStatusTextReplay}).
+		Count(&count).Error
+	return count > 0, err
+}
+
+func (r *Repository) RevokeAllTeamInvitations(teamID string, now time.Time) error {
+	return r.db.Model(&model.TeamInvitation{}).
+		Where("team_id = ? AND status = ?", teamID, model.InvitationPending).
+		Updates(map[string]any{"status": model.InvitationRevoked, "responded_at": now}).Error
+}
+
+func (r *Repository) EndAllTeamMemberships(teamID string, now time.Time) error {
+	return r.db.Model(&model.TeamMembership{}).
+		Where("team_id = ? AND status = ?", teamID, model.TeamActive).
+		Updates(map[string]any{"status": model.TeamLeft, "ended_at": now}).Error
+}
+
+func (r *Repository) MarkTeamDeleted(teamID string, now time.Time) error {
+	updated := r.db.Model(&model.Team{}).
+		Where("id = ? AND status = ?", teamID, model.TeamActive).
+		Updates(map[string]any{"status": model.TeamDeleted, "updated_at": now})
+	if updated.Error != nil {
+		return updated.Error
+	}
+	if updated.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}

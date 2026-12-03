@@ -81,6 +81,13 @@ func registerTeamRoutes(r *gin.RouterGroup, svc *service.Service) {
 		return svc.CreateTeamGroup(userID, c.Param("teamId"), req.Name)
 	}))
 	t.GET("", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) { return svc.GetTeam(userID, c.Param("teamId")) }))
+	t.DELETE("", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
+		returned, err := svc.DeleteTeam(userID, c.Param("teamId"))
+		if err != nil {
+			return nil, err
+		}
+		return gin.H{"deleted": true, "returnedMicrocredits": returned}, nil
+	}))
 	t.GET("/members", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) { return svc.TeamMembers(userID, c.Param("teamId")) }))
 	t.GET("/invite-candidates", teamEndpoint(svc, func(c *gin.Context, userID string) (any, error) {
 		if !enforceRateLimit(c, "team-search:"+userID, 60, time.Minute) {

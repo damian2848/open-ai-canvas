@@ -36,6 +36,7 @@ func TestRegisterCanvasAPIExposesOpenAPIAndProjects(t *testing.T) {
 		"POST /api/dramas/:id/episodes/:episodeId/rewrite":                  false,
 		"GET /api/teams":                                                    false,
 		"GET /api/teams/credit-overview":                                    false,
+		"DELETE /api/teams/:teamId":                                         false,
 		"POST /api/teams/:teamId/groups":                                    false,
 		"POST /api/team-invitations/:id/accept":                             false,
 		"GET /api/teams/:teamId/wallet":                                     false,

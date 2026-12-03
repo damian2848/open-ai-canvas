@@ -148,6 +148,14 @@ paths:
   /teams/{teamId}:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     get: { tags: [teams], summary: 获取自己有权访问的团队, responses: { '200': { description: 团队摘要 } } }
+    delete:
+      tags: [teams]
+      summary: 所有者删除团队空间或小组（自动退回可用余额；若有活跃下级小组、冻结费用或进行中任务则返回 409）
+      responses:
+        '200': { description: 'data.deleted 为 true，data.returnedMicrocredits 为退回的微积分金额' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /teams/{teamId}/members:
     parameters: [{ $ref: '#/components/parameters/TeamID' }]
     get: { tags: [teams], summary: 读取团队成员的公开标识与角色, responses: { '200': { description: 活跃成员清单 } } }

@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Input, Popconfirm, Table, Tag } from "antd";
-import { UserPlus } from "lucide-react";
+import { Trash2, UserPlus } from "lucide-react";
 import { useNavigate, useOutletContext } from "react-router";
 import { PageHeader } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { teamKeys } from "@/lib/team-query-keys";
 import { inviteTeamUser, leaveTeam, listTeamInvitations, listTeamMembers, removeTeamMember, revokeTeamInvitation, searchTeamInviteCandidates, type TeamSummary } from "@/services/api/teams";
 import { useUserStore } from "@/stores/use-user-store";
+import { DeleteTeamModal } from "./delete-team-modal";
 
 const invitationLabels = { pending: "等待接受", accepted: "已接受", rejected: "已拒绝", revoked: "已撤回", expired: "已过期" };
 
@@ -19,6 +20,7 @@ export function TeamMembersPane() {
     const navigate = useNavigate();
     const { message } = App.useApp();
     const [open, setOpen] = useState(false);
+    const [deleteOpen, setDeleteOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
     useEffect(() => {
@@ -53,9 +55,14 @@ export function TeamMembersPane() {
                 description="成员共享团队内容，个人账号与个人余额保持独立。"
                 actions={
                     owner ? (
-                        <Button type="primary" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>
-                            邀请成员
-                        </Button>
+                        <>
+                            <Button danger icon={<Trash2 className="size-4" />} onClick={() => setDeleteOpen(true)}>
+                                {team.parentId ? "删除小组" : "删除空间"}
+                            </Button>
+                            <Button type="primary" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>
+                                邀请成员
+                            </Button>
+                        </>
                     ) : (
                         <Popconfirm title="退出当前空间？" description={team.parentId ? "小组会收回你的可用额度，你仍是公司成员。" : "同时退出该公司下的所有小组，各空间分别收回你的可用额度。"} onConfirm={() => action.mutateAsync({ kind: "leave" })}>
                             <Button danger loading={action.isPending}>
@@ -152,6 +159,11 @@ export function TeamMembersPane() {
                     ))}
                 </div>
             </AppModal>
+            <DeleteTeamModal
+                team={deleteOpen ? team : null}
+                onClose={() => setDeleteOpen(false)}
+                onDeleted={() => navigate("/teams", { replace: true })}
+            />
         </div>
     );
 }

@@ -455,4 +455,105 @@ func verifyCompanyCreditScopes(t *testing.T, call func(string, string, string, a
 			t.Fatalf("reclaimed to wrong pool: %+v", space)
 		}
 	}
+
+	// Non-owners and outsiders cannot delete spaces; companies with active groups cannot be deleted first.
+	call(member, "DELETE", "/teams/"+second.ID, nil, 403, nil)
+	call(outsider, "DELETE", base, nil, 403, nil)
+	call(owner, "DELETE", base, nil, 409, nil)
+
+	// Deleting a group returns its pool balance back to the parent company pool.
+	var deleteGroupResult struct {
+		Deleted              bool  `json:"deleted"`
+		ReturnedMicrocredits int64 `json:"returnedMicrocredits"`
+	}
+	call(owner, "DELETE", groupBase, nil, 200, &deleteGroupResult)
+	if !deleteGroupResult.Deleted || deleteGroupResult.ReturnedMicrocredits != 1_300_000 {
+		t.Fatalf("unexpected group deletion result: %+v", deleteGroupResult)
+	}
+	call(owner, "GET", groupBase, nil, 404, nil)
+	call(owner, "DELETE", groupBase, nil, 403, nil)
+
+	// Deleting the second (empty) group succeeds with 0 returned credits.
+	var deletePendingGroupResult struct {
+		Deleted              bool  `json:"deleted"`
+		ReturnedMicrocredits int64 `json:"returnedMicrocredits"`
+	}
+	call(owner, "DELETE", "/teams/"+pendingGroup.ID, nil, 200, &deletePendingGroupResult)
+	if !deletePendingGroupResult.Deleted || deletePendingGroupResult.ReturnedMicrocredits != 0 {
+		t.Fatalf("unexpected empty group deletion result: %+v", deletePendingGroupResult)
+	}
+
+	// Re-add member with allocated balance and a pending outsider invite, then delete the company.
+	rejoinedMember := join(company)
+	move(base+"/members/"+rejoinedMember.MembershipID+"/allocate", "company-reallocate-before-delete", 400_000, 200)
+	var outsiderInvite repository.TeamInvitationView
+	call(owner, "POST", base+"/invitations", gin.H{"inviteeUserId": outsider}, 200, &outsiderInvite)
+
+	var deleteCompanyResult struct {
+		Deleted              bool  `json:"deleted"`
+		ReturnedMicrocredits int64 `json:"returnedMicrocredits"`
+	}
+	call(owner, "DELETE", base, nil, 200, &deleteCompanyResult)
+	if !deleteCompanyResult.Deleted || deleteCompanyResult.ReturnedMicrocredits != 2_000_000 {
+		t.Fatalf("unexpected company deletion result: %+v", deleteCompanyResult)
+	}
+	if afterDelete := overview(owner); afterDelete.Personal.AvailableMicrocredits != 2_000_000 {
+		t.Fatalf("expected 2_000_000 returned to owner personal wallet, got: %+v", afterDelete.Personal)
+	}
+	call(outsider, "POST", "/team-invitations/"+outsiderInvite.ID+"/accept", nil, 409, nil)
+	call(member, "GET", base+"/workspace/canvas-projects", nil, 403, nil)
+}
+
+func TestTeamDeleteBlockedByReservedCreditsAndActiveTasks(t *testing.T) {
+	dir := t.TempDir()
+	db, err := database.Open(database.Config{Driver: "sqlite", DSN: filepath.Join(dir, "team-delete.db") + "?_busy_timeout=5000&_journal_mode=WAL"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MigrateSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	svc := service.New(repository.New(db), dir)
+	t.Cleanup(func() { svc.Close() })
+	owner := model.User{ID: "u-owner", Username: "owner", DisplayName: "Owner", Role: model.UserRoleAdmin, Status: model.UserStatusActive, PasswordHash: "x"}
+	if err := db.Create(&owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.SystemSetting{Key: "feature_availability", ValueJSON: `{"teamsEnabled":true,"creditsEnabled":true}`}).Error; err != nil {
+		t.Fatal(err)
+	}
+	team, err := svc.CreateTeam(owner.ID, "待删除空间")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Block deletion when reserved credits exist on a member account.
+	memberAccountID := model.TeamMemberCreditAccountID(team.MembershipID)
+	if err := db.Model(&model.CreditAccount{}).Where("id = ?", memberAccountID).Update("reserved_microcredits", 500_000).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DeleteTeam(owner.ID, team.ID); err == nil {
+		t.Fatal("expected deletion to fail while reserved credits exist")
+	}
+	if err := db.Model(&model.CreditAccount{}).Where("id = ?", memberAccountID).Update("reserved_microcredits", 0).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Block deletion while an active task is running in the team workspace.
+	task := model.Task{ID: "team-task-1", UserID: model.TeamContentKey(team.ID), Type: "canvas_text", Operation: "text", Status: model.TaskStatusRunning}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DeleteTeam(owner.ID, team.ID); err == nil {
+		t.Fatal("expected deletion to fail while an active task is running")
+	}
+	if err := db.Model(&model.Task{}).Where("id = ?", task.ID).Update("status", model.TaskStatusSucceeded).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Now deletion succeeds cleanly.
+	returned, err := svc.DeleteTeam(owner.ID, team.ID)
+	if err != nil || returned != 0 {
+		t.Fatalf("expected clean deletion after task settled, returned=%d err=%v", returned, err)
+	}
 }

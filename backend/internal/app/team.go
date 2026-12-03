@@ -309,3 +309,50 @@ func (s *Service) EndTeamMembership(userID, teamID, targetID string, self bool) 
 		return nil
 	})
 }
+
+func (s *Service) DeleteTeam(userID, teamID string) (int64, error) {
+	var returned int64
+	err := s.repo.Transaction(func(tx *repository.Repository) error {
+		team, err := tx.LockTeam(teamID)
+		if err != nil {
+			return teamNotFound(err)
+		}
+		if _, err := teamMemberAccess(tx, userID, teamID, true); err != nil {
+			return err
+		}
+		hasGroups, err := tx.HasActiveChildTeams(teamID)
+		if err != nil {
+			return err
+		}
+		if hasGroups {
+			return teamError(http.StatusConflict, "team_has_active_groups", "请先删除该公司下的所有小组，再删除公司空间")
+		}
+		hasPendingBilling, err := tx.HasPendingTeamBilling(teamID)
+		if err != nil {
+			return err
+		}
+		if hasPendingBilling {
+			return teamError(http.StatusConflict, "team_has_reserved_credits", "该空间仍有冻结中的费用或未结算任务，请等待结算完成后再删除")
+		}
+		hasActiveTasks, err := tx.HasActiveTeamTasks(teamID)
+		if err != nil {
+			return err
+		}
+		if hasActiveTasks {
+			return teamError(http.StatusConflict, "team_has_active_tasks", "该空间仍有进行中的生成任务，请等待完成后再删除")
+		}
+		returned, err = tx.ReturnTeamCreditsOnDelete(team, userID)
+		if err != nil {
+			return teamWalletError(err)
+		}
+		now := time.Now()
+		if err := tx.RevokeAllTeamInvitations(teamID, now); err != nil {
+			return err
+		}
+		if err := tx.EndAllTeamMemberships(teamID, now); err != nil {
+			return err
+		}
+		return tx.MarkTeamDeleted(teamID, now)
+	})
+	return returned, err
+}

@@ -27,6 +27,9 @@ export function createTeamGroup(parentId: string, name: string) {
 export function createTeam(name: string) {
     return http.post<TeamSummary>("/teams", { name });
 }
+export function deleteTeam(teamId: string) {
+    return http.delete<{ deleted: boolean; returnedMicrocredits: number }>(teamPath(teamId));
+}
 export function getTeam(teamId: string, signal?: AbortSignal) {
     return http.get<TeamSummary>(teamPath(teamId), { signal });
 }
