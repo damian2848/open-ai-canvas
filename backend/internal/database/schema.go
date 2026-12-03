@@ -46,6 +46,7 @@ func Models() []any {
 		&model.UserGroupChannel{},
 		&model.UserAvatar{},
 		&model.AuthSession{},
+		&model.UserAPIKey{},
 		&model.LoginLog{},
 		&model.UserIdentity{},
 		&model.OAuthState{},

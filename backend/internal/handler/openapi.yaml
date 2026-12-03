@@ -12,12 +12,18 @@ info:
     TypeScript 调用面仍是 `web/src/services/api` 的 `http` 模块，不从本规范生成客户端。
 
     自由画布、素材和资源、创作对话、任务和文本 SSE 在 `/api/teams/{teamId}/workspace` 下使用相同的路径、请求和响应。该前缀只接受有效成员；团队资源不签发公开地址。团队提交任务前须确认报价，只从发起成员的团队额度扣费。
+
+    外部脚本与程序可在「设置 → API Key」生成个人 API Key（前缀 `yck_`），通过 `Authorization: Bearer yck_...` 或 `X-API-Key: yck_...` 调用工作台与生成相关接口（清单见 `GET /api/api-keys/endpoints`）。在线交互文档地址为 `/api-docs`（`/api/docs` 自动跳转）。
 servers:
   - url: /api
 security:
   - sessionCookie: []
+  - bearerAuth: []
+  - apiKeyAuth: []
 tags:
   - name: meta
+  - name: api-keys
+    description: 个人 API Key 管理（仅限网页登录态 Cookie 访问）与工作台开放接口清单
   - name: auth
   - name: projects
   - name: teams
@@ -47,6 +53,74 @@ tags:
   - name: pose-library
     description: 站点姿势库：浏览、选用，管理员导入与图片同步
 paths:
+  /openapi.json:
+    get:
+      tags: [meta]
+      summary: 获取 OpenAPI 3.0.3 JSON 规范
+      security: []
+      responses:
+        '200': { description: OpenAPI 3.0.3 JSON 文档 }
+  /docs:
+    get:
+      tags: [meta]
+      summary: 跳转到内置在线 API 文档页（/api-docs）
+      security: []
+      responses:
+        '302': { description: 重定向到 /api-docs }
+  /api-keys/endpoints:
+    get:
+      tags: [api-keys]
+      summary: 获取个人 API Key 允许调用的工作台接口清单
+      security: []
+      responses:
+        '200': { description: 'data 包含 prefix、authModes 与 endpoints[]（method/path/category/summary）' }
+  /user/api-keys:
+    get:
+      tags: [api-keys]
+      summary: 列出当前账号的个人 API Key（仅网页 Cookie，不返回明文）
+      security:
+        - sessionCookie: []
+      responses:
+        '200': { description: 'data 包含 keys[]、limit 与 prefix' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [api-keys]
+      summary: 创建个人 API Key（仅网页 Cookie；明文 secret 仅本次返回）
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40, description: Key 名称 }
+                expiresInDays: { type: integer, minimum: 0, maximum: 3650, description: '有效天数，0 或省略表示永不过期' }
+      responses:
+        '200': { description: 'data 包含 key 与一次性明文 secret（响应头 Cache-Control: no-store）' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /user/api-keys/{id}:
+    delete:
+      tags: [api-keys]
+      summary: 吊销并删除指定的个人 API Key（仅网页 Cookie，立即失效）
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: API Key ID
+          schema: { type: string }
+      responses:
+        '200': { description: 'data.deleted 为 true' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /teams:
     get:
       tags: [teams]
@@ -5400,6 +5474,16 @@ components:
       type: apiKey
       in: cookie
       name: open_ai_canvas_session
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: yck_API_Key
+      description: '个人 API Key，形如 Authorization: Bearer yck_xxxxxxxx'
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: '个人 API Key 请求头，形如 X-API-Key: yck_xxxxxxxx'
   schemas:
     EcommerceAgentRequest:
       type: object

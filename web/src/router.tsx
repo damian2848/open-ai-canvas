@@ -68,6 +68,7 @@ const ForgotPasswordPage = preloadableLazy(() => import("@/pages/auth/forgot-pas
 const CanvasPage = workspaceRoutePages.canvas;
 const CanvasProjectPage = workspaceRoutePages.canvasProject;
 const SharedCanvasPage = preloadableLazy(() => import("@/pages/canvas/shared"));
+const ApiDocsPage = preloadableLazy(() => import("@/pages/api-docs"));
 const ArkPortraitResultPage = preloadableLazy(() => import("@/pages/ark-portrait-result"));
 const CreatePage = workspaceRoutePages.create;
 const EcommercePage = workspaceRoutePages.ecommerce;
@@ -153,6 +154,8 @@ const routes: RouteObject[] = [
         ],
     },
     { path: "/share/canvas/:token", element: fullScreenDeferred(<SharedCanvasPage />), errorElement: <RouteErrorPage /> },
+    // 公开在线交互式 API 文档：未登录亦可浏览；后端 /api/docs 自动重定向至此。
+    { path: "/api-docs", element: fullScreenDeferred(<ApiDocsPage />), errorElement: <RouteErrorPage /> },
     // H5 真人认证回跳页：多在未登录的手机上打开，不进入工作区登录守卫。
     { path: "/ark-portrait/result", element: fullScreenDeferred(<ArkPortraitResultPage />), errorElement: <RouteErrorPage /> },
     ...(import.meta.env.DEV ? devRoutes() : []),

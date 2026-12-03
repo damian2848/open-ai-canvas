@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ChevronRight, Coins, Gift, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { BookOpen, ChevronRight, Coins, Gift, KeyRound, LogOut, RefreshCw, Settings, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { currentLocale } from "@/i18n";
@@ -66,6 +66,14 @@ export function WorkspaceAccountCard({ onWallet, onNavigate }: { onWallet: () =>
                 <Link to="/settings?section=profile" onClick={onNavigate}>
                     <Settings aria-hidden />
                     {t("shell.account.settings")}
+                </Link>
+                <Link to="/settings?section=api-keys" onClick={onNavigate}>
+                    <KeyRound aria-hidden />
+                    {t("shell.account.apiKeys")}
+                </Link>
+                <Link to="/api-docs" onClick={onNavigate}>
+                    <BookOpen aria-hidden />
+                    {t("shell.account.apiDocs")}
                 </Link>
                 {referralAvailable ? (
                     <Link to="/referral" onClick={onNavigate}>
